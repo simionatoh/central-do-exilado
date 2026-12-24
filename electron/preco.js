@@ -1,0 +1,245 @@
+﻿const { app, BrowserWindow, clipboard, globalShortcut, net, screen } = require('electron');
+
+const BASE = 'https://br.pathofexile.com';
+const LIGA = ''; // vazio = primeira liga da lista
+const HEADERS = { 'Content-Type': 'application/json', 'User-Agent': 'poe-tracker/1.0 (uso pessoal)' };
+
+let popup = null, timer = null, ocupado = false, liberadoEm = 0, catalogo = null;
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const escapar = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const ehItem = (t) => /^(Classe do Item|Item Class):/.test(t || '');
+const normalizar = (s) => s.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, '$1').toLowerCase()
+  .replace(/\+/g, '').replace(/\s+/g, ' ').trim();
+
+let moedas = null;
+
+let origem = null, vigia = null;
+const TOLERANCIA = 30; // pixels que o mouse pode mexer sem fechar
+
+function vigiar() {
+  origem = screen.getCursorScreenPoint();
+  clearInterval(vigia);
+  vigia = setInterval(() => {
+    const p = screen.getCursorScreenPoint();
+    if (Math.hypot(p.x - origem.x, p.y - origem.y) <= TOLERANCIA) return;
+    clearInterval(vigia);
+    origem = null;
+    if (popup && !popup.isDestroyed()) popup.hide();
+  }, 80);
+}
+
+function mostrar(dados) {
+  if (!origem) return;
+  if (!popup || popup.isDestroyed()) {
+    popup = new BrowserWindow({ width: 330, height: 120, frame: false, transparent: true,
+      resizable: false, show: false, alwaysOnTop: true, focusable: false, skipTaskbar: true });
+    popup.setAlwaysOnTop(true, 'screen-saver');
+  }
+  const janela = popup;
+  const css = '<meta charset="utf-8"><style>'
+    + 'body{margin:0;font:13px "Segoe UI",sans-serif;color:#ddd;overflow:hidden;cursor:pointer;user-select:none}'
+    + '.c{background:#121214;border:1px solid #5a4a2a;border-radius:10px;padding:12px 14px}'
+    + '.t{font-weight:600;font-size:14px;margin-bottom:8px}'
+    + '.p{display:flex;align-items:center;gap:8px;font-size:38px;font-weight:700;color:#fff;line-height:1.1}'
+    + '.p img{width:36px;height:36px}.m{color:#c8aa6e;font-weight:600}'
+    + '.s{color:#999;font-size:12px;margin-top:4px}'
+    + '.ch{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}'
+    + '.ch span{background:#222226;border-radius:5px;padding:2px 8px}'
+    + '.a{margin-top:8px;background:#3a2a0c;color:#ffcc66;border-radius:5px;padding:5px 8px;font-size:12px}'
+    + '.r{border-top:1px solid #2c2c30;margin-top:8px;padding-top:6px;color:#777;font-size:11px}'
+    + '</style>';
+
+  let corpo;
+  if (Array.isArray(dados)) {
+    corpo = '<div class="t">' + escapar(dados[0]) + '</div>'
+      + dados.slice(1).map((l) => '<div class="s">' + escapar(l) + '</div>').join('');
+  } else {
+    const [principal, ...outras] = dados.linhas;
+    corpo = '<div class="t" style="color:' + dados.cor + '">' + escapar(dados.titulo) + '</div>'
+      + '<div class="p">' + (principal.icone ? '<img src="' + principal.icone + '" onerror="this.remove()">' : '')
+      + principal.mediana + '</div>'
+      + '<div class="m">' + escapar(principal.nome) + '</div>'
+      + '<div class="s">de ' + principal.min + ' a ' + principal.max + ' · mediana de '
+      + principal.qtd + ' anúncios</div>'
+      + '<div class="ch">' + principal.valores.slice(0, 6).map((v) => '<span>' + v + '</span>').join('') + '</div>'
+      + outras.map((o) => '<div class="s">Também: ' + o.qtd + ' anúncio(s) por volta de ' + o.mediana
+        + ' ' + escapar(o.nome) + '</div>').join('')
+      + dados.avisos.map((a) => '<div class="a">⚠ ' + escapar(a) + '</div>').join('')
+      + '<div class="r">' + escapar(dados.rodape) + '</div>';
+  }
+
+  const html = css + '<body onclick="window.close()"><div class="c">' + corpo + '</div>';
+  clearTimeout(timer);
+  janela.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).then(async () => {
+    if (!origem || janela.isDestroyed()) return;
+    const altura = await janela.webContents.executeJavaScript('document.body.firstElementChild.offsetHeight');
+    const { x, y } = screen.getCursorScreenPoint();
+    const area = screen.getDisplayNearestPoint({ x, y }).workArea;
+    const px = x + 30 + 330 > area.x + area.width ? x - 360 : x + 30;
+    const py = Math.max(area.y, Math.min(y - 40, area.y + area.height - altura));
+    janela.setBounds({ x: Math.round(px), y: Math.round(py), width: 330, height: Math.ceil(altura) });
+    janela.showInactive();
+  }).catch(() => {});
+  
+}
+
+async function api(caminho, corpo) {
+  const r = await net.fetch(BASE + '/api/trade2/' + caminho, {
+    method: corpo ? 'POST' : 'GET', headers: HEADERS, body: corpo && JSON.stringify(corpo) });
+  if (r.status === 429) {
+    const s = Number(r.headers.get('retry-after')) || 60;
+    liberadoEm = Date.now() + s * 1000;
+    throw new Error('Limite de consultas. Aguarde ' + s + ' s');
+  }
+  if (!r.ok) throw new Error('Mercado respondeu ' + r.status + ': ' + (await r.text()).slice(0, 120));
+  return r.json();
+}
+
+async function carregarCatalogo() {
+  if (catalogo) return catalogo;
+  const itens = await api('data/items');
+  const stats = await api('data/stats');
+  const bases = itens.result.flatMap((g) => g.entries.map((e) => e.type))
+    .sort((a, b) => b.length - a.length);
+  const mods = new Map();
+  for (const g of stats.result) for (const e of g.entries) {
+    const tipo = e.id.split('.')[0];
+    const local = / \(local\)$/i.test(e.text);
+    const chave = tipo + '|' + normalizar(e.text.replace(/ \(local\)$/i, ''));
+    const atual = mods.get(chave) || {};
+    atual[local ? 'local' : 'global'] = e.id;
+    mods.set(chave, atual);
+  }
+  catalogo = { bases, mods };
+  return catalogo;
+}
+
+function interpretar(texto, { bases, mods }) {
+  const todas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const corte = todas.findIndex((l) => l.startsWith('----'));
+  const cabecalho = todas.slice(0, corte < 0 ? todas.length : corte);
+  const raridade = cabecalho.find((l) => /^(Rarity|Raridade):/i.test(l)) || '';
+  const classe = cabecalho[0] || '';
+  const nomes = cabecalho.filter((l) => !l.includes(':'));
+  if (!nomes.length) throw new Error('Nome do item não encontrado');
+  const ultimo = nomes[nomes.length - 1];
+
+  if (/[uú]nic/i.test(raridade) && nomes.length > 1) {
+    return { titulo: nomes[0], query: { name: nomes[0], type: ultimo }, filtros: [], faltaram: 0 };
+  }
+  let base = ultimo;
+  if (/m[aá]gic/i.test(raridade)) {
+    base = bases.find((b) => ultimo.includes(b));
+    if (!base) throw new Error('Base não reconhecida: ' + ultimo);
+  }
+
+  const acessorio = /Amuleto|Anéis|Cinto|Amulet|Ring|Belt/i.test(classe);
+  const filtros = [];
+  let faltaram = 0, tipo = null;
+  for (const linha of todas) {
+    if (linha.startsWith('{')) { tipo = /impl[ií]cit/i.test(linha) ? 'implicit' : 'explicit'; continue; }
+    if (linha.startsWith('----')) { tipo = null; continue; }
+    if (!tipo || linha.startsWith('(')) continue;
+    const limpa = linha.replace(/\([\d.,\-–]+\)/g, '');
+    const numeros = (limpa.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+    const achado = mods.get(tipo + '|' + normalizar(limpa.replace(/-?\d+(?:\.\d+)?/g, '#')));
+    if (!achado) { faltaram++; console.log('Modificador não reconhecido: ' + linha); continue; }
+    const id = acessorio ? (achado.global || achado.local) : (achado.local || achado.global);
+    const filtro = { id };
+    if (numeros.length) {
+      const media = numeros.reduce((a, b) => a + b, 0) / numeros.length;
+      filtro.value = { min: Math.floor(media * 0.9) };
+    }
+    filtros.push(filtro);
+  }
+  return { titulo: nomes.join(' - '), filtros, faltaram,
+    query: { type: base, filters: { type_filters: { filters: { rarity: { option: 'nonunique' } } } } } };
+}
+
+const { spawn } = require('child_process');
+const path = require('path');
+let teclas = null;
+
+function ajudante() {
+  if (!teclas || teclas.exitCode !== null) {
+    teclas = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'RemoteSigned',
+      '-File', path.join(__dirname, 'copiar.ps1')]);
+    teclas.stderr.on('data', (d) => console.log('copiar.ps1: ' + d));
+  }
+  return teclas;
+}
+app.whenReady().then(ajudante);
+app.on('will-quit', () => teclas && teclas.kill());
+
+async function copiar() {
+  await clipboard.clear();
+  ajudante().stdin.write('c\n');
+  for (let i = 0; i < 60; i++) {
+    await espera(50);
+    const texto = await clipboard.readText();
+    if (ehItem(texto)) { console.log('Item copiado:\n' + texto); return texto; }
+  }
+  console.log('Nada foi copiado');
+  return '';
+}
+
+async function verificar() {
+  if (ocupado) return;
+  vigiar();
+  if (Date.now() < liberadoEm) return mostrar(['Aguarde alguns segundos']);
+  ocupado = true;
+  try {
+    const texto = await copiar();
+    if (!texto) return mostrar(['Nenhum item copiado', 'Deixe o mouse sobre o item e tente de novo']);
+    const item = interpretar(texto, await carregarCatalogo());
+    mostrar([item.titulo, 'Consultando...']);
+
+    const liga = LIGA || (await api('data/leagues')).result[0].id;
+    const buscar = (grupo) => api('search/poe2/' + encodeURIComponent(liga), {
+      query: { status: { option: 'online' }, ...item.query, stats: [grupo] }, sort: { price: 'asc' } });
+    const total = item.filtros.length;
+    let usados = 'todos os ' + total;
+    let busca = await buscar({ type: 'and', filters: item.filtros });
+    if (!busca.result.length && total > 1) {
+      busca = await buscar({ type: 'count', value: { min: total - 1 }, filters: item.filtros });
+      usados = 'ao menos ' + (total - 1) + ' de ' + total;
+    }
+    liberadoEm = Date.now() + 5000;
+    if (!busca.result.length) return mostrar([item.titulo, 'Sem anúncios parecidos em ' + liga]);
+    const dados = await api('fetch/' + busca.result.slice(0, 10).join(',') + '?query=' + busca.id);
+
+    if (!moedas) {
+      const lista = await api('data/static');
+      moedas = new Map(lista.result.flatMap((g) => g.entries).map((e) => [e.id, e]));
+    }
+    const grupos = {};
+    for (const r of dados.result) {
+      const p = r && r.listing.price;
+      if (p) (grupos[p.currency] = grupos[p.currency] || []).push(p.amount);
+    }
+    const linhas = Object.entries(grupos).sort((a, b) => b[1].length - a[1].length).map(([id, v]) => {
+      v.sort((a, b) => a - b);
+      const m = Math.floor(v.length / 2);
+      const moeda = moedas.get(id) || {};
+      return { nome: moeda.text || id, icone: moeda.image ? 'https://web.poecdn.com' + moeda.image : '',
+        mediana: v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2,
+        min: v[0], max: v[v.length - 1], qtd: v.length, valores: v };
+    });
+    if (!linhas.length) return mostrar([item.titulo, 'Anúncios sem preço']);
+    const avisos = [];
+    if (linhas[0].qtd < 4) avisos.push('Poucos anúncios: confira antes de vender');
+    if (usados.startsWith('ao menos')) avisos.push('Comparação parcial: ' + usados + ' modificadores');
+    if (item.faltaram) avisos.push(item.faltaram + ' modificador(es) fora da busca');
+    const cor = item.query.name ? '#e0832f' : item.titulo.includes(' - ') ? '#ffe066' : '#9999ff';
+    mostrar({ titulo: item.titulo, cor, linhas, avisos, rodape: liga + ' · tire o mouse para fechar' });
+  } catch (e) {
+    console.error(e);
+    mostrar(['Erro', e.message]);
+  } finally {
+    ocupado = false;
+  }
+}
+
+app.whenReady().then(() => {
+  globalShortcut.register('Alt+E', verificar);
+});

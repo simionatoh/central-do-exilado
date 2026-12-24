@@ -8,4 +8,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('hotkey:add-currency', listener);
     return () => ipcRenderer.removeListener('hotkey:add-currency', listener);
   },
+  readStashState: () => ipcRenderer.invoke('stash:read-state'),
+  writeStashState: (state) => ipcRenderer.invoke('stash:write-state', state),
+  captureStash: (league) => ipcRenderer.invoke('stash:capture', league),
+  onStashCaptureResult: (callback) => {
+    const listener = (_, arg) => callback(arg);
+    ipcRenderer.on('stash:capture-result', listener);
+    return () => ipcRenderer.removeListener('stash:capture-result', listener);
+  },
 });

@@ -6,6 +6,7 @@ const HEADERS = { 'Content-Type': 'application/json', 'User-Agent': 'poe-tracker
 
 let popup = null, timer = null, ocupado = false, liberadoEm = 0, catalogo = null;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const fmtNum = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const escapar = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const ehItem = (t) => /^(Classe do Item|Item Class):/.test(t || '');
 const normalizar = (s) => s.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, '$1').toLowerCase()
@@ -57,12 +58,12 @@ function mostrar(dados) {
     const [principal, ...outras] = dados.linhas;
     corpo = '<div class="t" style="color:' + dados.cor + '">' + escapar(dados.titulo) + '</div>'
       + '<div class="p">' + (principal.icone ? '<img src="' + principal.icone + '" onerror="this.remove()">' : '')
-      + principal.mediana + '</div>'
+       + fmtNum(principal.mediana) + '</div>'
       + '<div class="m">' + escapar(principal.nome) + '</div>'
       + '<div class="s">de ' + principal.min + ' a ' + principal.max + ' · mediana de '
       + principal.qtd + ' anúncios</div>'
-      + '<div class="ch">' + principal.valores.slice(0, 6).map((v) => '<span>' + v + '</span>').join('') + '</div>'
-      + outras.map((o) => '<div class="s">Também: ' + o.qtd + ' anúncio(s) por volta de ' + o.mediana
+      + '<div class="ch">' + principal.valores.slice(0, 6).map((v) => '<span>' + fmtNum(v) + '</span>').join('') + '</div>'
+      + outras.map((o) => '<div class="s">Também: ' + o.qtd + ' anúncio(s) por volta de ' + fmtNum(o.mediana)
         + ' ' + escapar(o.nome) + '</div>').join('')
       + dados.avisos.map((a) => '<div class="a">⚠ ' + escapar(a) + '</div>').join('')
       + '<div class="r">' + escapar(dados.rodape) + '</div>';

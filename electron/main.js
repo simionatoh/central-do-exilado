@@ -1,4 +1,4 @@
-﻿const { app, BrowserWindow, globalShortcut, ipcMain } = require('electron');
+﻿const { app, BrowserWindow, Menu, globalShortcut, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -6,6 +6,7 @@ const DATA_PATH = path.join(app.getPath('userData'), 'poe-currencies.json');
 
 function createWindow() {
   const win = new BrowserWindow({
+    title: 'Rastreador de Moedas do PoE',
     width: 1200,
     height: 800,
     webPreferences: {
@@ -40,9 +41,12 @@ function writeData(data) {
 let mainWindow = null;
 
 app.whenReady().then(() => {
+  // Sem menu padrao do Electron (File/Edit/View/Window em ingles): o
+  // app nao usa nenhum item dele.
+  Menu.setApplicationMenu(null);
   mainWindow = createWindow();
 
-  // Atalho global p/ registrar drop. Alt+E fica com o verificador de preco (preco.js).
+  // Atalho global para registrar item. Alt+E fica com o verificador de preco (preco.js).
   globalShortcut.register('Alt+Shift+E', () => {
     if (mainWindow) {
       mainWindow.webContents.send('hotkey:add-currency');
@@ -64,3 +68,4 @@ ipcMain.handle('currency:write', (event, data) => {
   return { success: true };
 });
 require('./preco');
+require('./stash').registerStash(ipcMain, () => mainWindow);

@@ -18,7 +18,8 @@ import {
   nearestNeighborDistances,
   suggestBuilds,
   fillBuildForLevel,
-  advanceProgress, progressToGuideNode,
+  advanceProgress, progressToGuideNode, importedProgression,
+  progressionStepForStage, progressionStageAt, progressionNextNotable,
   isAscendancyBridge,
   centerLabelLayout,
   displayNodeName,
@@ -40,6 +41,9 @@ import {
   pastedImportAction,
   unsupportedLinkMessage,
 } from './importSources.mjs';
+import {
+  ensurePassiveTreeIndex, importBuildFileBytes, parseBuildFile,
+} from './buildFileImport.mjs';
 
 // Validador de Builds do PoE2.
 //
@@ -225,7 +229,7 @@ function pickSpecIndex(build) {
 // Decodifica o que foi colado e anexa a fonte em build.importSource.
 // Link de guia (sem importacao direta) lanca erro com .guide preenchido:
 // a UI mostra o passo a passo em vez de um erro seco.
-async function decodeInput(text, pendingSource = null) {
+async function decodeInput(text, pendingSource = null, treeIndex = null) {
   const trimmed = String(text || '').trim();
   const detected = detectImportSource(trimmed);
   if (detected.kind === 'empty') {
@@ -241,6 +245,13 @@ async function decodeInput(text, pendingSource = null) {
     throw err;
   }
   let build;
+  if (detected.kind === 'build-file') {
+    build = parseBuildFile(trimmed, treeIndex);
+    build.importSource = pendingSource && pendingSource.url
+      ? pendingSource
+      : { site: 'arquivo', label: 'Arquivo de build (.build)', url: build.link || null };
+    return build;
+  }
   if (detected.kind === 'link') {
     const api = typeof window !== 'undefined' ? window.electronAPI : null;
     const fetchLink = api && (api.fetchBuildLink || api.fetchPobbCode);
@@ -1171,7 +1182,7 @@ function ChipList({ entries, nodeById, onCenter, extraFor, initial = 40 }) {
 
 // ---------- aba ----------
 
-export default function BuildValidatorTab() {
+export default function BuildValidatorTab({ pendingDownload = null, onConsumePendingDownload = null } = {}) {
   // So da sessao: a aba abre limpa a cada abertura do app (modo
   // iniciante, sem selecao nem build importada). Trocar de aba e
   // voltar dentro da sessao mantem o que a pessoa fez.
@@ -1231,6 +1242,19 @@ export default function BuildValidatorTab() {
       : [],
   );
   const [weaponOverride, setWeaponOverride] = useState(session.weaponOverride || '');
+  // Progressao manipulavel da build importada: passo atual na ordem
+  // do guia (null = fronteira da etapa selecionada) + pilha do
+  // Desfazer do clique no proximo notavel, igual as referencias.
+  const [importedStep, setImportedStep] = useState(
+    Number.isFinite(Number(session.importedStep)) && session.importedStep != null
+      ? Number(session.importedStep) : null,
+  );
+  const [importedUndo, setImportedUndo] = useState(
+    Array.isArray(session.importedUndo)
+      ? session.importedUndo.filter((e) => e && Number.isFinite(Number(e.step)))
+        .map((e) => ({ step: Number(e.step), specIndex: Number(e.specIndex) || 0 }))
+      : [],
+  );
 
   // Comparacao com uma segunda build.
   const [compareInput, setCompareInput] = useState(session.compareInput || '');
@@ -1346,8 +1370,9 @@ export default function BuildValidatorTab() {
       mode, input, compareInput, manual, level, specIndex, weaponOverride,
       selectedReferenceId, importSource: importedSource, bonusPoints, progressStack,
       importedBuild, compareBuild, compareSpecIndex, subTab, search,
+      importedStep, importedUndo,
     };
-  }, [mode, input, compareInput, manual, level, specIndex, weaponOverride, selectedReferenceId, importedSource, bonusPoints, progressStack, importedBuild, compareBuild, compareSpecIndex, subTab, search]);
+  }, [mode, input, compareInput, manual, level, specIndex, weaponOverride, selectedReferenceId, importedSource, bonusPoints, progressStack, importedBuild, compareBuild, compareSpecIndex, subTab, search, importedStep, importedUndo]);
 
   // Limpa texto/estado de importacao pendente: trocar de classe,
   // ascendencia ou arma (ou reabrir o painel) nunca reaproveita texto
@@ -1361,6 +1386,70 @@ export default function BuildValidatorTab() {
     setGuideImportError(null);
   }, []);
 
+  // Indices da arvore para desenho/busca (a logica usa o indexTree dela).
+  const treeIndex = useMemo(() => {
+    if (!treeData) return null;
+    try { return indexTree(treeData); } catch (e) { return null; }
+  }, [treeData]);
+
+  // Importar arquivo .build precisa dos ids de texto das passivas.
+  // Se a arvore em memoria veio de cache antigo (sem esses ids), o
+  // app busca a arvore nova na hora, espera e segue a importacao
+  // sozinho — nada de pedir para fechar/abrir o app.
+  const ensureTreeForBuildFile = useCallback(async () => {
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    const { index, data } = await ensurePassiveTreeIndex(
+      treeIndex,
+      api && typeof api.getBuildTree === 'function' ? () => api.getBuildTree() : null,
+    );
+    if (data) {
+      setTreeData(data);
+      setTreeMeta({ fetchedAt: data.fetchedAt, fromCache: data.fromCache, stale: data.stale });
+      setTreeError(null);
+    }
+    return index;
+  }, [treeIndex]);
+
+  const nodeById = useMemo(() => {
+    const map = new Map();
+    if (treeIndex) {
+      for (const node of treeIndex.nodesById.values()) map.set(String(node.skill), node);
+    }
+    return map;
+  }, [treeIndex]);
+
+  // A build importada manda: substitui tudo atomicamente e sincroniza
+  // classe/ascendencia/arma/nivel dos filtros a partir dela, sem
+  // deixar referencia, comparacao ou selecao da build anterior.
+  // Vale para codigo, link e arquivo baixado (.build/.zip).
+  const applyImportedBuild = useCallback((build, inputLabel, options = {}) => {
+    setImportedBuild(build);
+    setImportedSource(build.importSource || null);
+    setImportGuide(null);
+    setImportPanelOpen(false);
+    setGuideImportOpen(false);
+    setGuideImportText('');
+    setGuideImportError(null);
+    setInput(inputLabel);
+    setMode('import');
+    setManual(importedBuildSelection(build));
+    setSelectedReferenceId('');
+    setCompareBuild(null);
+    setCompareInput('');
+    setCompareError(null);
+    setSearch('');
+    if (!options.keepSpec) {
+      const picked = pickSpecIndex(build);
+      setSpecIndex(picked);
+      setImportedStep(progressionStepForStage(importedProgression(build), picked));
+      setImportedUndo([]);
+    }
+    if (!options.keepLevel && Number(build.level) > 0) setLevel(Number(build.level));
+    if (!options.keepWeapon) setWeaponOverride('');
+    setSelectedNode(null);
+    setHighlightId(null);
+  }, []);
+
   const importBuild = useCallback(async (text, options = {}) => {
     setImporting(true);
     setImportError(null);
@@ -1369,32 +1458,10 @@ export default function BuildValidatorTab() {
       const pending = options.source || (importGuide
         ? { site: importGuide.site, label: importGuide.label, url: importGuide.url }
         : null);
-      const build = assertBuild(await decodeInput(text, pending));
-      // A build importada manda: substitui tudo atomicamente e sincroniza
-      // classe/ascendencia/arma/nivel dos filtros a partir do codigo, sem
-      // deixar referencia, comparacao ou selecao da build anterior.
-      setImportedBuild(build);
-      setImportedSource(build.importSource || null);
-      setImportGuide(null);
-      setImportPanelOpen(false);
-      setGuideImportOpen(false);
-      setGuideImportText('');
-      setGuideImportError(null);
-      // Guarda o que foi importado para restaurar ao reabrir o app; o
-      // campo em si sempre reabre limpo (clearImportFields ao abrir).
-      setInput(String(text || ''));
-      setMode('import');
-      setManual(importedBuildSelection(build));
-      setSelectedReferenceId('');
-      setCompareBuild(null);
-      setCompareInput('');
-      setCompareError(null);
-      setSearch('');
-      if (!options.keepSpec) setSpecIndex(pickSpecIndex(build));
-      if (!options.keepLevel && Number(build.level) > 0) setLevel(Number(build.level));
-      if (!options.keepWeapon) setWeaponOverride('');
-      setSelectedNode(null);
-      setHighlightId(null);
+      const index = detectImportSource(String(text || '').trim()).kind === 'build-file'
+        ? await ensureTreeForBuildFile() : treeIndex;
+      const build = assertBuild(await decodeInput(text, pending, index));
+      applyImportedBuild(build, String(text || ''), options);
       return true;
     } catch (e) {
       if (options.guideStep || options.guidePanel) {
@@ -1414,21 +1481,54 @@ export default function BuildValidatorTab() {
     } finally {
       setImporting(false);
     }
-  }, [importGuide]);
+  }, [importGuide, treeIndex, ensureTreeForBuildFile, applyImportedBuild]);
 
-  // Indices da arvore para desenho/busca (a logica usa o indexTree dela).
-  const treeIndex = useMemo(() => {
-    if (!treeData) return null;
-    try { return indexTree(treeData); } catch (e) { return null; }
-  }, [treeData]);
-
-  const nodeById = useMemo(() => {
-    const map = new Map();
-    if (treeIndex) {
-      for (const node of treeIndex.nodesById.values()) map.set(String(node.skill), node);
+  // Arquivo baixado do guia (.build solto ou .zip com um .build por
+  // etapa): o caso do guia sem "Copy Code", so "Export Planner".
+  const importBuildFile = useCallback(async (file, options = {}) => {
+    if (!file) return false;
+    setImporting(true);
+    setImportError(null);
+    if (options.guideStep || options.guidePanel) setGuideImportError(null);
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const index = await ensureTreeForBuildFile();
+      const build = assertBuild(await importBuildFileBytes(bytes, file.name, index));
+      build.importSource = options.source
+        || { site: 'arquivo', label: file.name, url: build.link || null };
+      applyImportedBuild(build, file.name, options);
+      return true;
+    } catch (e) {
+      const message = e.message || 'Não consegui ler esse arquivo de build.';
+      if (options.guideStep || options.guidePanel) setGuideImportError(message);
+      else setImportError(message);
+      return false;
+    } finally {
+      setImporting(false);
     }
-    return map;
-  }, [treeIndex]);
+  }, [ensureTreeForBuildFile, applyImportedBuild]);
+
+  // Build detectada nos Downloads (vigia ligado em Configuracoes):
+  // um clique importa, ignorar descarta. Nunca entra sozinha.
+  const importPendingDownload = async () => {
+    if (!pendingDownload) return;
+    const data = pendingDownload.data;
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data || []);
+    const ok = await importBuildFile({
+      name: pendingDownload.name,
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    }, {});
+    if (ok && onConsumePendingDownload) onConsumePendingDownload();
+  };
+
+  const generalFileRef = useRef(null);
+  const guideFileRef = useRef(null);
+  const dropFile = (options) => (event) => {
+    event.preventDefault();
+    const file = event.dataTransfer && event.dataTransfer.files
+      && event.dataTransfer.files[0];
+    if (file) importBuildFile(file, options);
+  };
 
   // --- Iniciante: builds sugeridas para classe/ascendencia/arma ---
   const suggestionResult = useMemo(() => {
@@ -1516,6 +1616,22 @@ export default function BuildValidatorTab() {
     ? Math.max(0, Math.min(specIndex, build.specs.length - 1))
     : 0;
 
+  // Build importada convertida para a ordem de progressao do guia:
+  // a barrinha move os nos passo a passo, sem foto estatica.
+  const progression = useMemo(
+    () => (importedActive ? importedProgression(build) : null),
+    [importedActive, build],
+  );
+  const progressionStep = progression
+    ? Math.max(0, Math.min(
+      importedStep != null ? importedStep : progressionStepForStage(progression, effectiveSpecIndex),
+      progression.totalSteps,
+    ))
+    : 0;
+  const progressionState = progression ? progression.states[progressionStep] : null;
+  const progressionStage = progression
+    ? progression.boundaries[progressionStageAt(progression, progressionStep)] : null;
+
   const result = useMemo(() => {
     if (!build || !spec || !treeIndex || refs === null) return null;
     try {
@@ -1538,7 +1654,9 @@ export default function BuildValidatorTab() {
     setComparing(true);
     setCompareError(null);
     try {
-      const other = assertBuild(await decodeInput(compareInput));
+      const index = detectImportSource(String(compareInput || '').trim()).kind === 'build-file'
+        ? await ensureTreeForBuildFile() : treeIndex;
+      const other = assertBuild(await decodeInput(compareInput, null, index));
       setCompareBuild(other);
       setCompareSpecIndex(pickSpecIndex(other));
     } catch (e) {
@@ -1546,7 +1664,7 @@ export default function BuildValidatorTab() {
     } finally {
       setComparing(false);
     }
-  }, [compareInput]);
+  }, [compareInput, treeIndex, ensureTreeForBuildFile]);
 
   // Ascendencia da build (importada ou sugerida): so ela aparece no
   // painel; a arvore principal nao recebe no de ascendencia nenhum.
@@ -1633,39 +1751,51 @@ export default function BuildValidatorTab() {
   // e do resultado da validacao (faltantes/futuros/sem referencia).
   const allocatedMain = useMemo(() => {
     const set = new Set();
-    if (spec) {
-      for (const id of toIdArray(spec.nodes)) {
+    const sourceNodes = progressionState ? progressionState.nodes : (spec ? spec.nodes : []);
+    if (sourceNodes) {
+      for (const id of toIdArray(sourceNodes)) {
         const node = nodeById.get(id);
         if (node && !node.ascendancyId) set.add(id);
       }
     }
     return set;
-  }, [spec, nodeById]);
+  }, [spec, progressionState, nodeById]);
 
   // Alocados do painel: SOMENTE a ascendencia selecionada. No de outra
   // ascendencia numa spec antiga vira aviso da validacao, nao desenho.
   const allocatedAsc = useMemo(() => {
     const set = new Set();
-    if (spec && ascendancyId) {
-      for (const id of toIdArray(spec.nodes)) {
+    const sourceNodes = progressionState ? progressionState.nodes : (spec ? spec.nodes : []);
+    if (sourceNodes && ascendancyId) {
+      for (const id of toIdArray(sourceNodes)) {
         const node = nodeById.get(id);
         if (node && node.ascendancyId === ascendancyId) set.add(id);
       }
     }
     return set;
-  }, [spec, nodeById, ascendancyId]);
+  }, [spec, progressionState, nodeById, ascendancyId]);
 
-  const weapon1Set = useMemo(() => new Set(spec ? toIdArray(spec.weaponSet1) : []), [spec]);
-  const weapon2Set = useMemo(() => new Set(spec ? toIdArray(spec.weaponSet2) : []), [spec]);
+  const weapon1Set = useMemo(
+    () => new Set(toIdArray(progressionState ? progressionState.weaponSet1 : (spec ? spec.weaponSet1 : []))),
+    [spec, progressionState],
+  );
+  const weapon2Set = useMemo(
+    () => new Set(toIdArray(progressionState ? progressionState.weaponSet2 : (spec ? spec.weaponSet2 : []))),
+    [spec, progressionState],
+  );
 
   // Conjuntos do canvas unificado (principal + ascendencia juntos).
   const allocatedAll = useMemo(
     () => new Set([...allocatedMain, ...allocatedAsc]), [allocatedMain, allocatedAsc],
   );
-  // Unico destaque de proximo passo: o proximo ponto notavel da build
-  // sugerida. Importada/so-guia nao tem destaque de sugestao.
-  const nextNotable = (!importedActive && !guideOnlySelected && filled)
-    ? filled.nextNotable : null;
+  // Unico destaque de proximo passo: o proximo ponto notavel futuro,
+  // tanto na build sugerida quanto na importada convertida para a
+  // progressao do guia. So-guia nao tem arvore, nao tem destaque.
+  const importedNextNotable = importedActive && progression
+    ? progressionNextNotable(progression, progressionStep, treeIndex) : null;
+  const nextNotable = importedActive
+    ? importedNextNotable
+    : (!guideOnlySelected && filled ? filled.nextNotable : null);
 
   // "Ja peguei esse ponto": clicar no proximo notavel (arvore, legenda
   // ou painel) aloca o caminho ate ele, sobe o nivel o equivalente e
@@ -1673,6 +1803,14 @@ export default function BuildValidatorTab() {
   // e so-guia nao tem proximo notavel: nada acontece.
   const takeNextNotable = useCallback(() => {
     if (!nextNotable) return;
+    if (importedActive && progression) {
+      // Mesmo gesto das referencias: clicar marca como pego e avanca
+      // a progressao ate esse ponto, na ordem do guia.
+      setImportedUndo((stack) => [...stack, { step: progressionStep, specIndex: effectiveSpecIndex }]);
+      setImportedStep(nextNotable.step);
+      setSpecIndex(nextNotable.stageIndex);
+      return;
+    }
     const advanced = advanceProgress({
       level, bonusPoints, pointsUntil: nextNotable.pointsUntil,
     });
@@ -1680,7 +1818,7 @@ export default function BuildValidatorTab() {
     setProgressStack((stack) => [...stack, { level, bonusPoints }]);
     setLevel(advanced.level);
     setBonusPoints(advanced.bonusPoints);
-  }, [nextNotable, level, bonusPoints]);
+  }, [nextNotable, level, bonusPoints, importedActive, progression, progressionStep, effectiveSpecIndex]);
 
   // Clique num notavel/keystone do guia mais a frente (clicou
   // "errado", 10 pontos adiante): o app corrige seguindo rigorosamente
@@ -1688,6 +1826,16 @@ export default function BuildValidatorTab() {
   // o estado atual e o alvo, na ordem do guia, sem atalho. Importada
   // e so-guia nao tem filled de guia: nada avanca.
   const takeGuideNode = useCallback((nodeId) => {
+    if (importedActive && progression) {
+      const idx = progression.steps.findIndex((step, i) => i >= progressionStep
+        && step.kind === 'nodes' && step.action === 'add'
+        && String(step.nodeId) === String(nodeId));
+      if (idx < 0) return false;
+      setImportedUndo((stack) => [...stack, { step: progressionStep, specIndex: effectiveSpecIndex }]);
+      setImportedStep(idx + 1);
+      setSpecIndex(progression.steps[idx].stageIndex);
+      return true;
+    }
     if (importedActive || guideOnlySelected || !filled) return false;
     const target = progressToGuideNode(filled, nodeId);
     if (!target) return false;
@@ -1699,7 +1847,17 @@ export default function BuildValidatorTab() {
     setLevel(advanced.level);
     setBonusPoints(advanced.bonusPoints);
     return true;
-  }, [importedActive, guideOnlySelected, filled, level, bonusPoints]);
+  }, [importedActive, guideOnlySelected, filled, level, bonusPoints, progression, progressionStep, effectiveSpecIndex]);
+
+  const undoImportedProgress = useCallback(() => {
+    setImportedUndo((stack) => {
+      if (!stack.length) return stack;
+      const prev = stack[stack.length - 1];
+      setImportedStep(prev.step);
+      setSpecIndex(prev.specIndex);
+      return stack.slice(0, -1);
+    });
+  }, []);
 
   const undoProgress = useCallback(() => {
     setProgressStack((stack) => {
@@ -1879,7 +2037,14 @@ export default function BuildValidatorTab() {
     setImportPanelOpen(false);
   };
 
-  const points = result && !result.error ? result.points || {} : {};
+  const points = progressionState
+    ? {
+      main: allocatedMain.size,
+      weaponSet1: weapon1Set.size,
+      weaponSet2: weapon2Set.size,
+      ascendancy: allocatedAsc.size,
+    }
+    : (result && !result.error ? result.points || {} : {});
   const issues = result && !result.error && Array.isArray(result.issues) ? result.issues : [];
   const issueGroups = ['erro', 'aviso', 'info']
     .map((severity) => ({ severity, items: issues.filter((i) => i.severity === severity) }))
@@ -1995,7 +2160,7 @@ export default function BuildValidatorTab() {
       });
     } else if (action === 'guide-link') {
       setGuideImportError(
-        `Esse é o link da página do ${detected.label}, e o site do guia não entrega o código direto para o app. Abra o guia, copie o código da build lá e cole aqui.`,
+        `Esse é o link da página do ${detected.label}, e o site do guia não entrega o código direto para o app. Abra o guia, copie o código da build lá e cole aqui — ou baixe o arquivo pelo “Export Planner” e importe ele no botão abaixo.`,
       );
     } else if (action === 'unsupported') {
       setGuideImportError(unsupportedLinkMessage());
@@ -2042,14 +2207,35 @@ export default function BuildValidatorTab() {
   // (importada ou sugerida preenchida); selecao manual vazia nao mostra
   // bloco zerado nenhum.
   const hasTreeContent = importedActive || !!filled;
-  // Barrinha de nivel junto da arvore: quando a secao da arvore esta na
-  // tela, ela fica logo embaixo do mapa (fora do canvas, mesma janela,
-  // inclusive em tela cheia) para ajustar o nivel vendo a arvore
-  // preencher em tempo real. Sem arvore na tela (ainda carregando ou
-  // sem build preenchida), ela fica no formulario de iniciante, como
-  // antes. E uma barrinha so, que muda de lugar — nunca duplicada.
+  // Barrinha de nivel so junto da arvore: logo embaixo do mapa (fora
+  // do canvas, mesma janela, inclusive em tela cheia) para ajustar o
+  // nivel vendo a arvore preencher em tempo real. Sem arvore na tela
+  // (formulario inicial, so-guia, ainda carregando), nada de barrinha:
+  // fica so o campo de nivel ao lado de Classe/Ascendencia/Arma.
   const showTreeSection = !!(treeData && hasTreeContent);
-  const levelSlider = !importedActive ? (
+  // Uma barrinha so, embaixo do mapa: na referencia ela anda pelo
+  // nivel; na importada, anda passo a passo pela progressao do guia
+  // (etapas/pontos), movendo as bolinhas para frente e para tras.
+  const levelSlider = importedActive && progression ? (
+    <label className="build-field build-level-slider">
+      {progressionStage
+        ? `${translateText(progressionStage.title)} · ${allocatedAll.size} pontos`
+        : `${allocatedAll.size} pontos`}
+      {' '}— arraste para ir e voltar pela progressão da build
+      <input
+        type="range"
+        min={0}
+        max={progression.totalSteps}
+        step={1}
+        value={progressionStep}
+        onChange={(e) => {
+          const step = Number(e.target.value);
+          setImportedStep(step);
+          setSpecIndex(progressionStageAt(progression, step));
+        }}
+      />
+    </label>
+  ) : (!importedActive ? (
     <label className="build-field build-level-slider">
       Nível {level} — arraste para ver a árvore preencher até cada nível
       <input
@@ -2060,7 +2246,7 @@ export default function BuildValidatorTab() {
         onChange={(e) => { setLevel(Number(e.target.value)); resetProgress(); setMode('manual'); }}
       />
     </label>
-  ) : null;
+  ) : null);
   const gearTitle = importedActive
     ? [importedBuild.className, importedBuild.ascendancyName].filter(Boolean).map((n) => tr(n)).join(' · ')
     : (selectedReference?.title || '');
@@ -2145,6 +2331,29 @@ export default function BuildValidatorTab() {
       ) : (
       <>
       <section className="build-card">
+        {pendingDownload && (
+          <div className="build-banner build-banner-info" role="status">
+            <span>
+              Build baixada detectada: <b>{pendingDownload.name}</b>
+              {' '}— quer importar ela aqui?
+            </span>
+            <button
+              type="button"
+              className="build-btn build-btn-small build-btn-primary"
+              disabled={importing}
+              onClick={importPendingDownload}
+            >
+              {importing ? 'Importando…' : 'Importar agora'}
+            </button>
+            <button
+              type="button"
+              className="build-btn build-btn-small"
+              onClick={() => onConsumePendingDownload && onConsumePendingDownload()}
+            >
+              Ignorar
+            </button>
+          </div>
+        )}
         <div className="build-row build-import-head">
           {mode === 'import' && importedBuild ? (
             <span className="build-muted">
@@ -2188,11 +2397,18 @@ export default function BuildValidatorTab() {
         <textarea
           className="build-textarea"
           rows={4}
-          placeholder="Cole aqui o código do Path of Building ou o link da build (pobb.in, Maxroll, poe.ninja, Mobalytics)…"
+          placeholder="Cole aqui o código do Path of Building ou o link da build (pobb.in, Maxroll, poe.ninja, Mobalytics) — ou arraste o arquivo baixado do guia (.build/.zip)…"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onPaste={pasteReplacing(setInput)}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={dropFile({})}
         />
+        {detectedInput.kind === 'build-file' && (
+          <p className="build-muted build-detected">
+            Reconhecido: conteúdo de arquivo de build (.build) — é só clicar em Importar.
+          </p>
+        )}
         {detectedInput.kind === 'link' && (
           <p className="build-muted build-detected">
             Reconhecido: link do <b>{detectedInput.label}</b>
@@ -2213,6 +2429,25 @@ export default function BuildValidatorTab() {
           >
             {importing ? 'Importando…' : 'Importar'}
           </button>
+          <button
+            type="button"
+            className="build-btn"
+            disabled={importing}
+            onClick={() => generalFileRef.current && generalFileRef.current.click()}
+          >
+            Importar arquivo baixado
+          </button>
+          <input
+            ref={generalFileRef}
+            type="file"
+            accept=".build,.zip,.json"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files && e.target.files[0];
+              e.target.value = '';
+              if (file) importBuildFile(file, {});
+            }}
+          />
           {importedBuild && mode === 'manual' && (
             <button type="button" className="build-btn" onClick={() => setMode('import')}>
               Voltar para a build importada
@@ -2315,7 +2550,6 @@ export default function BuildValidatorTab() {
             />
           </label>
         </div>
-        {!showTreeSection && levelSlider}
 
         {(manual.className || manual.ascendancyName || manual.weaponType) && (
           <div className="build-suggestions">
@@ -2496,34 +2730,40 @@ export default function BuildValidatorTab() {
                 disabled={importing}
                 onClick={startGuideImport}
               >
-                {importing ? 'Importando…' : 'Importar código da build'}
+                {importing ? 'Importando…' : 'Importar a build'}
               </button>
             </div>
             <p className="build-muted">
               <b>Abrir o guia</b> leva ao guia original, para montar os pontos por lá.
-              {' '}<b>Importar código da build</b>{' '}
+              {' '}<b>Importar a build</b>{' '}
               {guidePanel.pobUrl
                 ? 'busca a build no link público do guia e já importa aqui, sem você copiar nada — a árvore, as habilidades e os equipamentos preenchem no app.'
-                : 'é para trazer a build para cá: o site do guia não entrega o código direto para o app, então você copia o código lá e cola aqui uma vez — colou, importou, e a árvore, as habilidades e os equipamentos preenchem no app.'}
+                : 'é para trazer a build para cá: se o guia tiver código para copiar, você cola aqui uma vez; se só tiver “Export Planner”, baixa o arquivo lá e importa ele aqui. A árvore, as habilidades e os equipamentos preenchem no app.'}
             </p>
             {guideImportError && <p className="build-error-text">{guideImportError}</p>}
             {guideImportOpen && !guidePanel.pobUrl && (
               <div className="build-guide-import-step">
                 <p className="build-muted">
                   {guidePanel.url && guidePanel.url.includes('mobalytics')
-                    ? 'No guia, procure a caixa “Build Planner Export” e clique em “Copy Code” para copiar o código da build.'
-                    : 'No guia, procure o código da build (Path of Building) ou um link pobb.in, Maxroll ou poe.ninja dela e copie.'}
-                  {' '}Depois cole aqui embaixo: <b>colar já importa</b>, sem
-                  precisar clicar em mais nada.
+                    ? 'No guia, procure a caixa “Build Planner Export”: se tiver “Copy Code”, copie o código da build; se só tiver “Export Planner” / “Download Build File”, baixe o arquivo da build (vem .build ou .zip).'
+                    : 'No guia, procure o código da build (Path of Building), um link pobb.in, Maxroll ou poe.ninja dela, ou o arquivo para baixar (“Export Planner”) — copie ou baixe.'}
+                  {' '}Código copiado, cole aqui embaixo: <b>colar já importa</b>.
+                  Arquivo baixado, use o botão <b>Importar arquivo baixado</b> ou
+                  arraste o arquivo para este campo.
                 </p>
                 <textarea
                   className="build-textarea"
                   rows={3}
                   autoFocus
-                  placeholder="Cole aqui o código ou link copiado do guia…"
+                  placeholder="Cole aqui o código ou link copiado do guia — ou arraste o arquivo baixado (.build/.zip)…"
                   value={guideImportText}
                   onChange={(e) => setGuideImportText(e.target.value)}
                   onPaste={handleGuidePaste}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={dropFile({
+                    guideStep: true,
+                    source: { site: 'guia', label: guidePanel.title, url: guidePanel.url },
+                  })}
                 />
                 <div className="build-row">
                   <button
@@ -2534,6 +2774,30 @@ export default function BuildValidatorTab() {
                   >
                     {importing ? 'Importando…' : 'Importar o que colei'}
                   </button>
+                  <button
+                    type="button"
+                    className="build-btn build-btn-small"
+                    disabled={importing}
+                    onClick={() => guideFileRef.current && guideFileRef.current.click()}
+                  >
+                    Importar arquivo baixado
+                  </button>
+                  <input
+                    ref={guideFileRef}
+                    type="file"
+                    accept=".build,.zip,.json"
+                    hidden
+                    onChange={(e) => {
+                      const file = e.target.files && e.target.files[0];
+                      e.target.value = '';
+                      if (file) {
+                        importBuildFile(file, {
+                          guideStep: true,
+                          source: { site: 'guia', label: guidePanel.title, url: guidePanel.url },
+                        });
+                      }
+                    }}
+                  />
                   <button
                     type="button"
                     className="build-btn build-btn-small"
@@ -2570,7 +2834,11 @@ export default function BuildValidatorTab() {
                   Etapa
                   <select
                     value={effectiveSpecIndex}
-                    onChange={(e) => setSpecIndex(Number(e.target.value))}
+                    onChange={(e) => {
+                      const stage = Number(e.target.value);
+                      setSpecIndex(stage);
+                      if (progression) setImportedStep(progressionStepForStage(progression, stage));
+                    }}
                   >
                     {build.specs.map((s, i) => (
                       <option key={i} value={i}>{s.title ? translateText(s.title) : `Etapa ${i + 1}`}</option>
@@ -2608,6 +2876,63 @@ export default function BuildValidatorTab() {
           </div>
 
           {gearNote && <p className="build-missing-note">{gearNote}</p>}
+          {importedActive && (importedBuild.unresolvedPassives || []).length > 0 && (
+            <p className="build-missing-note">
+              {importedBuild.unresolvedPassives.length} ponto(s) do arquivo não
+              foram reconhecidos na árvore atual (o guia pode ser de outra
+              versão do jogo) e ficaram de fora — o resto da build entrou normal.
+            </p>
+          )}
+          {importedActive && progression && (nextNotable || importedUndo.length > 0) && (
+            <>
+              <h4>Seu próximo passo</h4>
+              {nextNotable && (
+                <>
+                  <p>
+                    <button
+                      type="button"
+                      className="build-issue-link build-next-notable-btn"
+                      onClick={takeNextNotable}
+                      title="Já peguei esse ponto — marcar e avançar"
+                    >
+                      {tr(nextNotable.name)}
+                    </button>
+                    <span className="build-muted">
+                      {nextNotable.pointsUntil <= 1
+                        ? ' — é o próximo ponto notável da sua build.'
+                        : ` — faltam ${nextNotable.pointsUntil} pontos até esse ponto notável.`}
+                    </span>
+                    {' '}
+                    <button
+                      type="button"
+                      className="build-issue-link"
+                      onClick={() => centerNode(nextNotable.nodeId)}
+                      title="Centralizar na árvore"
+                    >
+                      Ver na árvore
+                    </button>
+                  </p>
+                  <p className="build-muted">
+                    Pegou no jogo? Clique no ponto — na árvore, na legenda ou
+                    aqui no nome — para marcar aqui: o app avança pela
+                    progressão do guia e mostra o próximo. A barrinha embaixo
+                    da árvore vai e volta pelos pontos quando você quiser.
+                  </p>
+                </>
+              )}
+              {importedUndo.length > 0 && (
+                <p>
+                  <button
+                    type="button"
+                    className="build-btn build-btn-small"
+                    onClick={undoImportedProgress}
+                  >
+                    Desfazer último ponto
+                  </button>
+                </p>
+              )}
+            </>
+          )}
           {!importedActive && refs === null && <p className="build-muted">Preparando as builds de referência…</p>}
           {!importedActive && !guideOnlySelected && result && result.error && <div className="build-banner build-banner-erro">{result.error}</div>}
           {!guideOnlySelected && result && !result.error && (
@@ -2750,7 +3075,7 @@ export default function BuildValidatorTab() {
           </div>
           <p className="build-muted">
             {importedActive
-              ? 'Arraste para mover, roda do mouse para zoom. Clicar num nó é só para ver os detalhes — os pontos mostrados são os da build importada.'
+              ? 'Arraste para mover, roda do mouse para zoom. A barrinha embaixo do mapa vai e volta pela progressão da build; clicar no próximo ponto notável (anel laranja-marrom) marca ele como pego.'
               : 'Arraste para mover, roda do mouse para zoom. Clicar num nó mostra os detalhes — e clicar no próximo ponto notável (anel laranja-marrom) marca ele como pego.'}
             {treeFullscreen ? ' Aperte Esc para voltar.' : ''}
           </p>

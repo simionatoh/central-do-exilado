@@ -21,7 +21,7 @@ const { shareLinkRawUrls, fetchPobLink } = require('../electron/builds.js');
 test('lista de origens cobre PoB, pobb.in, Maxroll, poe.ninja e Mobalytics', () => {
   assert.deepEqual(
     IMPORT_SOURCES.map((s) => s.id),
-    ['pob', 'pobb', 'maxroll', 'poeninja', 'mobalytics'],
+    ['pob', 'pobb', 'maxroll', 'poeninja', 'mobalytics', 'arquivo'],
   );
 });
 
@@ -71,6 +71,9 @@ test('links de guia/planner/personagem viram fluxo guiado com instrucoes', () =>
   const moba = detectImportSource('https://mobalytics.gg/poe-2/builds/x');
   assert.match(moba.instructions.join(' '), /Build Planner Export/);
   assert.match(moba.instructions.join(' '), /Copy Code/);
+  // Guia sem Copy Code: instrucao cobre o Export Planner + arquivo.
+  assert.match(moba.instructions.join(' '), /Export Planner/);
+  assert.match(moba.instructions.join(' '), /Importar arquivo baixado/);
   // poe.ninja personagem: instrucao aponta Copy PoB Code.
   const ninja = detectImportSource('https://poe.ninja/poe2/profile/a/character/b');
   assert.match(ninja.instructions.join(' '), /Copy PoB Code/);

@@ -512,6 +512,10 @@ export function indexTree(treeData) {
     nodesById.set(id, {
       id,
       skill: id,
+      // Id de texto da tabela PassiveSkills (ex.: "strength89"): e o
+      // que o arquivo .build oficial usa para apontar cada passiva.
+      passiveId: typeof raw.passiveId === 'string' ? raw.passiveId
+        : (typeof raw.id === 'string' ? raw.id : null),
       name: raw.name || '',
       stats: Array.isArray(raw.stats) ? raw.stats : [],
       x: raw.x ?? null,
@@ -622,8 +626,15 @@ export function indexTree(treeData) {
     groupsById.set(String(key), { id: String(key), x: group.x, y: group.y, orbits: group.orbits || [] });
   }
 
+  const nodesByPassiveId = new Map();
+  for (const node of nodesById.values()) {
+    if (node.passiveId && !nodesByPassiveId.has(node.passiveId)) {
+      nodesByPassiveId.set(node.passiveId, node);
+    }
+  }
+
   return {
-    nodesById, classesByName, ascendancyById, classStartByName, bounds,
+    nodesById, nodesByPassiveId, classesByName, ascendancyById, classStartByName, bounds,
     neighbors, ascendancyStartById, groupsById,
   };
 }
@@ -1763,6 +1774,107 @@ export function progressToGuideNode(filled, targetId) {
   const idx = filled.futureNodeIds.findIndex((id) => String(id) === String(targetId));
   if (idx < 0) return null;
   return { nodeId: filled.futureNodeIds[idx], pointsUntil: idx + 1 };
+}
+
+// Build importada no mesmo modelo manipulavel das referencias: as
+// etapas (arquivo do Export Planner com um .build por ato, ou codigo
+// com varias etapas) viram uma ordem de progressao canonica — cada
+// passo adiciona ou remove exatamente um no, na ordem em que o guia
+// apresenta, transformando uma etapa na seguinte (inclusive respec
+// entre atos). Nada de caminho inventado fora da build importada e
+// nada de foto estatica: a barrinha anda passo a passo, para frente
+// e para tras, e nas fronteiras de etapa o conjunto e exatamente o
+// da etapa (28/53/76/82/95 pontos no zip do Oracle, por exemplo).
+// Etapa unica tambem progride: os nos entram na ordem do codigo.
+const PROGRESSION_KINDS = ['nodes', 'weaponSet1', 'weaponSet2'];
+
+export function importedProgression(build) {
+  const specs = build && Array.isArray(build.specs) ? build.specs : [];
+  if (!specs.length) return null;
+  const current = { nodes: [], weaponSet1: [], weaponSet2: [] };
+  const steps = [];
+  const states = [{ nodes: [], weaponSet1: [], weaponSet2: [] }];
+  const boundaries = [];
+  specs.forEach((spec, stageIndex) => {
+    for (const kind of PROGRESSION_KINDS) {
+      const target = [...new Set(((spec && spec[kind]) || []).map(String))];
+      const targetSet = new Set(target);
+      // Respec primeiro: sai o que a etapa seguinte nao usa mais,
+      // na ordem inversa da que entrou.
+      for (const id of [...current[kind]].reverse()) {
+        if (!targetSet.has(id)) {
+          current[kind] = current[kind].filter((x) => x !== id);
+          steps.push({ kind, nodeId: id, action: 'remove', stageIndex });
+          states.push({
+            nodes: [...current.nodes],
+            weaponSet1: [...current.weaponSet1],
+            weaponSet2: [...current.weaponSet2],
+          });
+        }
+      }
+      for (const id of target) {
+        if (!current[kind].includes(id)) {
+          current[kind].push(id);
+          steps.push({ kind, nodeId: id, action: 'add', stageIndex });
+          states.push({
+            nodes: [...current.nodes],
+            weaponSet1: [...current.weaponSet1],
+            weaponSet2: [...current.weaponSet2],
+          });
+        }
+      }
+    }
+    boundaries.push({
+      stageIndex,
+      step: steps.length,
+      title: spec && spec.title ? String(spec.title) : `Etapa ${stageIndex + 1}`,
+      points: new Set(((spec && spec.nodes) || []).map(String)).size,
+    });
+  });
+  if (!steps.length) return null;
+  return { steps, states, boundaries, totalSteps: steps.length };
+}
+
+export function progressionStepForStage(progression, stageIndex) {
+  if (!progression) return 0;
+  const boundary = progression.boundaries[
+    Math.max(0, Math.min(Math.round(Number(stageIndex) || 0), progression.boundaries.length - 1))
+  ];
+  return boundary ? boundary.step : progression.totalSteps;
+}
+
+export function progressionStageAt(progression, step) {
+  if (!progression) return 0;
+  const value = Math.max(0, Math.min(Math.round(Number(step) || 0), progression.totalSteps));
+  const boundary = progression.boundaries.find((b) => value <= b.step);
+  return boundary ? boundary.stageIndex : progression.boundaries.length - 1;
+}
+
+// Proximo ponto notavel futuro na progressao importada, mesmo padrao
+// das referencias: o primeiro notavel/keystone que o guia ainda vai
+// adicionar a partir do passo atual. pointsUntil conta os pontos
+// que faltam pegar ate ele (remocoes de respec nao sao ponto novo).
+export function progressionNextNotable(progression, step, treeIndex) {
+  if (!progression || !treeIndex || !treeIndex.nodesById) return null;
+  const value = Math.max(0, Math.min(Math.round(Number(step) || 0), progression.totalSteps));
+  let pointsUntil = 0;
+  for (let i = value; i < progression.steps.length; i += 1) {
+    const s = progression.steps[i];
+    if (s.kind !== 'nodes' || s.action !== 'add') continue;
+    pointsUntil += 1;
+    const node = treeIndex.nodesById.get(Number(s.nodeId))
+      || treeIndex.nodesById.get(String(s.nodeId));
+    if (node && (node.isNotable || node.isKeystone)) {
+      return {
+        nodeId: String(s.nodeId),
+        name: node.name,
+        pointsUntil,
+        step: i + 1,
+        stageIndex: s.stageIndex,
+      };
+    }
+  }
+  return null;
 }
 
 // Seleção manual sincronizada a partir de uma build importada: a build

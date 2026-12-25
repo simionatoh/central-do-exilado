@@ -94,6 +94,9 @@ function slimTree(data) {
       in: Array.isArray(n.in) ? n.in : [],
     };
     if (n.skill != null) node.skill = n.skill;
+    // Id de texto da passiva ("strength89"): o arquivo .build oficial
+    // aponta as passivas por ele, entao ele fica na versao enxuta.
+    if (typeof n.id === 'string') node.passiveId = n.id;
     if (n.name != null) node.name = n.name;
     if (Array.isArray(n.stats) && n.stats.length) node.stats = n.stats;
     if (typeof n.x === 'number') node.x = n.x;
@@ -130,18 +133,35 @@ function slimTree(data) {
   };
 }
 
+// Cache de versao antiga do app: sem grupos (conexoes) ou sem os ids
+// de texto das passivas (passiveId, que o arquivo .build usa). Esse
+// cache nao serve como esta — precisa baixar a arvore de novo e
+// remontar a versao enxuta, mesmo que o data.json do servidor nao
+// tenha mudado nada.
+function isOutdatedTreeCache(tree) {
+  if (!tree || !tree.nodes || typeof tree.nodes !== 'object') return true;
+  const sample = Object.values(tree.nodes).find((n) => n && n.skill != null);
+  return !tree.groups || !sample || sample.group == null
+    || !Object.values(tree.nodes).some((n) => n && typeof n.passiveId === 'string');
+}
+
 function readCache() {
   try {
     const tree = JSON.parse(fs.readFileSync(cachePath(), 'utf-8'));
     if (!tree || !tree.nodes || typeof tree.nodes !== 'object' || !Array.isArray(tree.classes)) return null;
-    // Cache de versao antiga (sem grupos p/ as conexoes curvas): trata
-    // como vencido para baixar de novo; se estiver offline, getTree ainda
-    // devolve esse cache como reserva.
-    const sample = Object.values(tree.nodes).find((n) => n && n.skill != null);
-    const outdated = !tree.groups || !sample || sample.group == null;
+    const outdated = isOutdatedTreeCache(tree);
     let meta = {};
     try { meta = JSON.parse(fs.readFileSync(metaPath(), 'utf-8')) || {}; } catch (e) { meta = {}; }
-    return { tree, etag: meta.etag || null, fetchedAt: outdated ? null : (meta.fetchedAt || null) };
+    return {
+      tree,
+      outdated,
+      // Cache antigo NAO manda o ETag: o data.json do servidor pode
+      // estar igualzinho (304), mas a nossa versao enxuta guardada e
+      // que esta velha. Com If-None-Match, o 304 renovava o cache
+      // antigo para sempre e a arvore nova nunca chegava.
+      etag: outdated ? null : (meta.etag || null),
+      fetchedAt: outdated ? null : (meta.fetchedAt || null),
+    };
   } catch (e) {
     return null;
   }
@@ -211,8 +231,10 @@ async function getTree() {
     if (cache && cache.etag) headers['If-None-Match'] = cache.etag;
     const res = await fetchWithTimeout(TREE_URL, { headers }, TREE_TIMEOUT_MS);
 
-    if (res.status === 304 && cache) {
-      // Nada mudou no servidor: renova o fetchedAt e segue com o cache.
+    if (res.status === 304 && cache && !cache.outdated) {
+      // Nada mudou no servidor e o cache esta no formato atual:
+      // renova o fetchedAt e segue com o cache. Cache antigo nunca
+      // entra aqui (ele nem manda ETag, entao nem recebe 304).
       const fetchedAt = new Date().toISOString();
       touchMeta(cache.etag, fetchedAt);
       return { ...cache.tree, fetchedAt, fromCache: true, stale: false };
@@ -684,6 +706,7 @@ module.exports = {
   registerBuilds,
   // Exportadas para testes; a UI so usa o IPC acima.
   slimTree,
+  isOutdatedTreeCache,
   getClassArt,
   CLASS_ART,
   looksLikePobCode,

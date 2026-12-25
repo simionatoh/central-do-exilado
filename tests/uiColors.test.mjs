@@ -20,11 +20,20 @@ assert.doesNotMatch(css, /(--[a-z0-9-]+): var\(\1\)/, 'token nao pode se autorre
 assert.doesNotMatch(css, /#4caf50|#45a047/i);
 assert.doesNotMatch(css, /--orange|#f97316|#fb8c3c|#fda25c/i);
 assert.match(css, /--accent-strong: #5865f2;/i);
-for (const sel of ['.btn-add', '.btn-save', '.build-btn-primary']) {
-  const rule = css.match(new RegExp(`\\${sel} \\{[^}]*\\}`))[0];
+for (const sel of ['.btn-add', '.btn-save', '.build-btn.build-btn-primary']) {
+  const rule = css.match(new RegExp(`${sel.replaceAll('.', '\\.')} \\{[^}]*\\}`))[0];
   assert.match(rule, /background: var\(--accent-pale\)/, `${sel} azul claro`);
   assert.match(rule, /color: var\(--on-accent-pale\)/, `${sel} texto legivel`);
 }
+
+// Regressao: "Abrir o guia" e um link com cara de botao dentro de
+// .build-filled; a regra de link de contexto pintava o texto da mesma
+// cor do fundo e o botao parecia vazio. Link-botao fica fora das regras
+// de link de texto e o primario tem especificidade maior que elas.
+assert.match(css, /\.build-suggestion a:not\(\.build-btn\), \.build-filled a:not\(\.build-btn\) \{ color: var\(--accent-pale\); \}/);
+assert.doesNotMatch(css, /\.build-filled a \{/);
+assert.match(css, /\.build-btn \{[^}]*display: inline-flex[^}]*text-decoration: none/);
+assert.match(validator, /<a className="build-btn build-btn-small build-btn-primary"[^>]*>\s*Abrir o guia/);
 
 // Aba ativa e menus com azul Discord forte, texto branco.
 assert.match(css, /\.tab-btn\.active \{[^}]*background: var\(--accent-strong\)/);

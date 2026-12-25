@@ -611,7 +611,22 @@ function CurrencyHistoryPanel({ currencies, league, onAdd, onDelete }) {
   );
 }
 
+export const DOWNLOADS_WATCH_KEY = 'central_vigiar_downloads';
+
 export function SettingsTab({ currencies, league, leagues, setLeague, char, setChar, onClear, stashState, myGear, onMoveLeague, currentLeague }) {
+  // Vigiar Downloads: desligado por padrao, so com consentimento.
+  const [watchDownloads, setWatchDownloads] = useState(() => {
+    try { return localStorage.getItem(DOWNLOADS_WATCH_KEY) === '1'; } catch (e) { return false; }
+  });
+  const toggleWatchDownloads = (enabled) => {
+    setWatchDownloads(enabled);
+    try {
+      if (enabled) localStorage.setItem(DOWNLOADS_WATCH_KEY, '1');
+      else localStorage.removeItem(DOWNLOADS_WATCH_KEY);
+    } catch (e) { /* sem persistir */ }
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    if (api && typeof api.setDownloadsWatch === 'function') api.setDownloadsWatch(enabled);
+  };
   const leagueCurrencies = currencies.filter((c) => (c.league || 'Standard') === league);
   const exportCsv = () => {
     const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
@@ -726,6 +741,18 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
               ? <p className="note">Não há dados em {leagueDisplayName(moveFrom)} para mover.</p>
               : <p className="note">Em {leagueDisplayName(moveFrom)}: {fromCount.snapshots} leitura(s) do baú, {fromCount.records} registro(s) e {fromCount.gearItems} peça(s) de equipamento.</p>}
           {moveMessage && <p className="note">{moveMessage}</p>}
+        </div>
+        <div className="settings-move-league">
+          <h3>{t('Reconhecer build baixada', 'Detect downloaded build')}</h3>
+          <p>{t('Se você ligar, o app fica de olho na sua pasta Downloads só para reconhecer arquivo de build recém-baixado do guia (.build ou .zip de build) e te avisar com um clique para importar. Ele não lê nenhum outro arquivo, não importa nada sozinho e você pode desligar quando quiser.', 'If you turn this on, the app watches your Downloads folder only to spot a build file you just downloaded from a guide (.build or build .zip) and offers one-click import. It reads no other files, imports nothing on its own, and you can turn it off anytime.')}</p>
+          <label>
+            <input
+              type="checkbox"
+              checked={watchDownloads}
+              onChange={(e) => toggleWatchDownloads(e.target.checked)}
+            />
+            {' '}{t('Avisar quando eu baixar uma build', 'Tell me when I download a build')}
+          </label>
         </div>
         <p className="note">Para o app ficar leve: arquivos baixados da internet (árvore, imagens, catálogo) que ficarem mais de 3 dias sem uso são apagados ao abrir o app — se você voltar a consultar, baixa de novo. As abas Builds e Meu equipamento começam limpas a cada abertura, sem histórico: é só colar o link/código ou procurar a build de novo. Seu baú, seu lucro e suas marcações do Guia da Campanha ficam salvos.</p>
         <p className="note">Os dados ficam salvos em: <code>%APPDATA%/poe-currency-tracker/poe-currencies.json</code></p>
@@ -1081,6 +1108,21 @@ export default function App() {
   }, []);
   const [currencies, setCurrencies] = useState([]);
   const [tab, setTab] = useState('dashboard');
+  // Build recem-baixada detectada (vigia de Downloads, so se a pessoa
+  // ligou em Configuracoes): fica esperando um clique, nunca importa
+  // sozinha por cima do que ela esta vendo.
+  const [pendingBuildDownload, setPendingBuildDownload] = useState(null);
+  useEffect(() => {
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    if (!api) return undefined;
+    let enabled = false;
+    try { enabled = localStorage.getItem(DOWNLOADS_WATCH_KEY) === '1'; } catch (e) { enabled = false; }
+    if (enabled && typeof api.setDownloadsWatch === 'function') api.setDownloadsWatch(true);
+    if (typeof api.onBuildDownload !== 'function') return undefined;
+    return api.onBuildDownload((file) => {
+      if (file && file.name && file.data) setPendingBuildDownload(file);
+    });
+  }, []);
   const [modalOpen, setModalOpen] = useState(false);
   const [newType, setNewType] = useState('Chaos Orb');
   const [newAmount, setNewAmount] = useState('1');
@@ -1611,7 +1653,25 @@ export default function App() {
             onDelete={handleDelete}
           />
         )}
-        {tab === 'build' && <BuildValidatorTab />}
+        {pendingBuildDownload && tab !== 'build' && (
+          <div className="build-banner build-banner-info" role="status">
+            <span>
+              Build baixada detectada: <b>{pendingBuildDownload.name}</b>
+            </span>
+            <button type="button" className="btn-add" onClick={() => setTab('build')}>
+              Ver e importar
+            </button>
+            <button type="button" className="btn-cancel" onClick={() => setPendingBuildDownload(null)}>
+              Ignorar
+            </button>
+          </div>
+        )}
+        {tab === 'build' && (
+          <BuildValidatorTab
+            pendingDownload={pendingBuildDownload}
+            onConsumePendingDownload={() => setPendingBuildDownload(null)}
+          />
+        )}
         {tab === 'campaign' && <CampaignGuideTab />}
         {tab === 'farm' && <FarmGuideTab />}
         {tab === 'items' && (

@@ -22,6 +22,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   gearCaptureFeedback: (linhas) => ipcRenderer.invoke('gear:capture-feedback', linhas),
   getCurrentLeague: () => ipcRenderer.invoke('leagues:current'),
+  setDownloadsWatch: (enabled) => ipcRenderer.invoke('downloads:set-watch', !!enabled),
+  onBuildDownload: (callback) => {
+    const listener = (_, arg) => callback(arg);
+    ipcRenderer.on('downloads:build-file', listener);
+    return () => ipcRenderer.removeListener('downloads:build-file', listener);
+  },
   readStashState: () => ipcRenderer.invoke('stash:read-state'),
   writeStashState: (state) => ipcRenderer.invoke('stash:write-state', state),
   captureStash: (league) => ipcRenderer.invoke('stash:capture', league),

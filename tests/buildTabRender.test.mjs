@@ -164,9 +164,11 @@ test('build importada ativa: sem erros/avisos, sem comparacao com sugerida, sem 
   assert.match(jsx, /\{!importedActive && \(\s*<div className="build-point-card">\s*<span className="build-point-label">Similaridade/);
   assert.match(jsx, /\{!importedActive && hasTreeContent && build && result && !result\.error && \(/);
   // Arvore simplificada: sem destaque de popular/futuro/sem referencia;
-  // unico proximo passo e o proximo notavel, zerado para importada.
+  // unico proximo passo e o proximo notavel — na importada, o da
+  // progressao do guia (mesmo padrao manipulavel, sem foto estatica).
   assert.doesNotMatch(jsx, /result\.missingPopular|result\.futureNodes|result\.unreferenced/);
-  assert.match(jsx, /const nextNotable = \(!importedActive && !guideOnlySelected && filled\)/);
+  assert.match(jsx, /const nextNotable = importedActive/);
+  assert.match(jsx, /progressionNextNotable\(progression, progressionStep, treeIndex\)/);
   // Erro de importacao em si continua visivel; voltar ao iniciante existe.
   assert.match(jsx, /importError && <span className="build-error-text">/);
   assert.match(jsx, /Início/);
@@ -188,9 +190,10 @@ test('referencia so-guia (Amazon): card enxuto, painel unico, nada embaixo', () 
   assert.match(jsx, /Guia selecionado: \{translateText\(guidePanel\.title\)\}/);
   assert.match(jsx, /guidePanel\.message/);
   assert.match(jsx, /Habilidades da sua fase/);
-  assert.match(jsx, /Importar código da build/);
+  assert.match(jsx, /Importar a build/);
+  assert.match(jsx, /Importar arquivo baixado/);
   assert.match(jsx, /busca a build no link público do guia e já importa/);
-  assert.match(jsx, /o site do guia não entrega o código direto para o app/);
+  assert.match(jsx, /se só tiver “Export Planner”, baixa o arquivo lá e importa ele aqui/);
   assert.match(jsx, /a árvore, as habilidades e os equipamentos preenchem/);
   // Sem duplicacao: painel nao repete why/fonte/classe do card.
   assert.doesNotMatch(jsx, /guidePanel\.why/);
@@ -229,7 +232,7 @@ test('importar pelo painel do guia: um clique, campo limpo, sem importar duas ve
   assert.match(jsx, /setGuideImportText\(text\);/);
   // Com link publico (Witchhunter): um clique importa direto, com estado.
   assert.match(jsx, /if \(guidePanel\.pobUrl\) \{\r?\n      importBuild\(guidePanel\.pobUrl, \{ guidePanel: true \}\);/);
-  assert.match(jsx, /importing \? 'Importando…' : 'Importar código da build'/);
+  assert.match(jsx, /importing \? 'Importando…' : 'Importar a build'/);
   // Sem link (Amazon): passo unico no painel, campo vazio focado,
   // colar ja importa; botao so como reserva discreta.
   assert.match(jsx, /setGuideImportOpen\(true\);/);
@@ -244,8 +247,8 @@ test('importar pelo painel do guia: um clique, campo limpo, sem importar duas ve
   // Erro fica no painel, sem fechar o passo; sucesso limpa o passo.
   assert.match(jsx, /setGuideImportError\(e && e\.guide/);
   assert.match(jsx, /guideImportError && <p className="build-error-text">/);
-  assert.match(jsx, /setGuideImportOpen\(false\);\r?\n      setGuideImportText\(''\);/);
+  assert.match(jsx, /setGuideImportOpen\(false\);\r?\n    setGuideImportText\(''\);/);
   // Explicacao simples do limite (sem scraping da pagina do guia).
-  assert.match(jsx, /o site do guia não entrega o código direto para o app/);
+  assert.match(jsx, /se só tiver “Export Planner”, baixa o arquivo lá e importa ele aqui/);
   assert.match(jsx, /Build Planner Export/);
 });

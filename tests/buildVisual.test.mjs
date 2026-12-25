@@ -7,7 +7,7 @@ import {
 } from '../src/buildLogic.mjs';
 
 const require = createRequire(import.meta.url);
-const { slimTree, CLASS_ART } = require('../electron/builds.js');
+const { slimTree, isOutdatedTreeCache, CLASS_ART } = require('../electron/builds.js');
 
 // Classes na ordem do data.json oficial e os 6 inicios compartilhados.
 const CLASS_NAMES = [
@@ -281,4 +281,21 @@ test('centro: rotulo proporcional dentro do circulo', async () => {
   const small = centerLabelLayout(41, 'Xamã');
   const big = centerLabelLayout(350, 'Xamã');
   assert.ok(small.fontPx < big.fontPx, 'zoom out encolhe junto');
+});
+
+
+test('cache antigo sem passiveId e vencido e nao renova via 304', () => {
+  const slim = slimTree(syntheticTree());
+  // syntheticTree nao traz id de texto: versao enxuta sem passiveId
+  // e exatamente o cache antigo que travava a importacao do .build.
+  assert.equal(isOutdatedTreeCache(slim), true);
+  const novo = JSON.parse(JSON.stringify(slim));
+  novo.nodes['10'].passiveId = 'strength89';
+  assert.equal(isOutdatedTreeCache(novo), false);
+  // Fiacao: cache vencido nao manda ETag (sem If-None-Match nao ha
+  // 304 renovando a versao velha) e o ramo 304 exige cache atual.
+  const fs = require('node:fs');
+  const builds = fs.readFileSync(new URL('../electron/builds.js', import.meta.url), 'utf8');
+  assert.match(builds, /etag: outdated \? null/);
+  assert.match(builds, /res\.status === 304 && cache && !cache\.outdated/);
 });

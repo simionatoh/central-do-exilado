@@ -34,15 +34,21 @@ export const IMPORT_SOURCES = [
   {
     id: 'mobalytics',
     label: 'Mobalytics',
-    hint: 'Cole o link do guia que o app te mostra onde copiar o código PoB dele.',
+    hint: 'Cole o link do guia que o app te mostra onde copiar o código — ou baixar o arquivo da build, quando o guia só tem “Export Planner”.',
+  },
+  {
+    id: 'arquivo',
+    label: 'Arquivo baixado (.build / .zip)',
+    hint: 'Guia sem código para copiar? Baixe pelo “Export Planner” / “Download Build File” e importe o arquivo aqui, pelo botão ou arrastando.',
   },
 ];
 
 const GUIDE_INSTRUCTIONS = {
   mobalytics: [
     'Abra o guia no Mobalytics (o link que você colou fica guardado como fonte aqui).',
-    'No guia, procure a caixa "Build Planner Export" (geralmente à direita, no topo) e clique em "Copy Code" para copiar o código do Path of Building. Alguns guias também trazem um link pobb.in no texto — ele serve igual.',
-    'Volte aqui, apague o link, cole o código copiado neste mesmo campo e clique em Importar.',
+    'No guia, procure a caixa "Build Planner Export" (geralmente à direita, no topo). Se tiver "Copy Code", clique e copie o código do Path of Building. Alguns guias também trazem um link pobb.in no texto — ele serve igual.',
+    'Se não tiver "Copy Code" e só tiver "Export Planner" / "Download Build File", baixe o arquivo da build (vem .build ou .zip com os arquivos dentro).',
+    'Volte aqui: cole o código neste mesmo campo e clique em Importar — ou clique em "Importar arquivo baixado" e escolha o arquivo que baixou.',
   ],
   maxroll: [
     'Abra o guia no Maxroll (o link que você colou fica guardado como fonte aqui).',
@@ -104,6 +110,9 @@ export function detectImportSource(text) {
   const trimmed = String(text || '').trim();
   if (!trimmed) return { kind: 'empty' };
   if (trimmed.startsWith('<')) return { kind: 'xml', site: 'pob', label: 'Path of Building' };
+  // Conteudo de um arquivo .build colado direto (JSON do Build
+  // Planner oficial): importa igual ao arquivo escolhido.
+  if (trimmed.startsWith('{')) return { kind: 'build-file', site: 'arquivo', label: 'Arquivo de build (.build)' };
 
   const url = parseUrlLoose(trimmed);
   if (!url) return { kind: 'code', site: 'pob', label: 'Path of Building' };
@@ -206,7 +215,8 @@ export function pastedImportAction(text) {
 export function unsupportedLinkMessage() {
   return 'Esse link eu não reconheço. Aceito código do Path of Building, '
     + 'links do pobb.in, do Maxroll (maxroll.gg/poe2/pob/…), do poe.ninja '
-    + '(poe.ninja/poe2/pob/…) e links de guia do Mobalytics, Maxroll e poe.ninja.';
+    + '(poe.ninja/poe2/pob/…), links de guia do Mobalytics, Maxroll e poe.ninja '
+    + 'e o arquivo baixado do guia (.build ou .zip, pelo botão “Importar arquivo baixado”).';
 }
 
 // Nome do personagem vindo do link de pagina (poe.ninja

@@ -101,3 +101,4 @@ require('./preco').registrarCapturaEquipamento(() => mainWindow, ipcMain);
 require('./stash').registerStash(ipcMain, () => mainWindow);
 require('./builds').registerBuilds(ipcMain);
 require('./currentLeague').registerCurrentLeague(ipcMain);
+require('./downloadsWatch').registerDownloadsWatch(ipcMain, () => mainWindow, app);

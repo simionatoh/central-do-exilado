@@ -107,8 +107,10 @@ test('progresso por clique: proximo notavel clicavel e desfazer', () => {
   assert.match(build, /onNextNotableClick=\{nextNotable \? takeNextNotable : null\}/);
   assert.match(build, /Pegou no jogo\? Clique no ponto/);
   assert.match(build, /Desfazer último ponto/);
-  // Importada/so-guia: nextNotable e null, entao nada avanca.
-  assert.match(build, /const nextNotable = \(!importedActive && !guideOnlySelected && filled\)/);
+  // Importada entra no mesmo padrao: proximo notavel da progressao
+  // do guia; so-guia (sem arvore) continua sem destaque.
+  assert.match(build, /const nextNotable = importedActive/);
+  assert.match(build, /importedNextNotable/);
   // Estado persistido junto do resto da aba.
   assert.match(build, /bonusPoints, progressStack,/);
 });
@@ -145,20 +147,27 @@ test('aba Builds: nome novo nas referencias visiveis', () => {
 
 test('barrinha de nivel embaixo da arvore, sem duplicar', () => {
   const build = read('src/BuildValidatorTab.jsx');
-  // Uma definicao so da barrinha (um unico input range de nivel).
-  assert.equal([...build.matchAll(/build-level-slider/g)].length, 1);
+  // Uma barrinha so na tela (nivel na referencia, progressao na
+  // importada): duas variantes da mesma variavel, um unico lugar.
+  assert.equal([...build.matchAll(/build-level-slider/g)].length, 2);
   assert.equal([...build.matchAll(/arraste para ver a árvore preencher/g)].length, 1);
-  // Com a secao da arvore na tela, ela renderiza logo depois do canvas
-  // (embaixo do mapa, fora dele, mesma janela — vale na tela cheia,
-  // que e a mesma secao). Sem arvore, fica no formulario de iniciante.
+  // So junto da arvore: renderiza logo depois do canvas (embaixo do
+  // mapa, fora dele, mesma janela — vale na tela cheia, que e a mesma
+  // secao). Sem arvore na tela (formulario inicial, so-guia), nada de
+  // barrinha: fica so o campo de nivel do formulario.
   assert.match(build, /const showTreeSection = !!\(treeData && hasTreeContent\)/);
-  assert.match(build, /\{!showTreeSection && levelSlider\}/);
+  assert.doesNotMatch(build, /\{!showTreeSection && levelSlider\}/);
+  assert.equal([...build.matchAll(/\{levelSlider\}/g)].length, 1);
   assert.match(build, /<\/div>\s*\{levelSlider\}\s*\{selectedNode && \(/);
   // Mesmo comportamento de antes: arrastar muda o nivel, zera o ajuste
   // de progresso e volta ao modo manual (re-preenche na hora).
   assert.match(build, /onChange=\{\(e\) => \{ setLevel\(Number\(e\.target\.value\)\); resetProgress\(\); setMode\('manual'\); \}\}/);
-  // Importada nao ganha barrinha (como antes).
-  assert.match(build, /const levelSlider = !importedActive \? \(/);
+  // Importada ganha barrinha de progressao (mesmo padrao manipulavel
+  // das referencias), nao foto estatica da build completa.
+  assert.match(build, /const levelSlider = importedActive && progression \? \(/);
+  assert.match(build, /arraste para ir e voltar pela progressão da build/);
+  assert.match(build, /progressionNextNotable\(progression, progressionStep, treeIndex\)/);
+  assert.match(build, /undoImportedProgress/);
   const css = read('src/styles.css');
   assert.match(css, /\.build-level-slider \{[^}]*flex: none/);
 });

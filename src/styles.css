@@ -279,7 +279,7 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
 .build-detected { margin: 8px 0 0; }
 .build-import-guide { align-items: flex-start; margin-top: 12px; line-height: 1.55; }
 .build-import-guide ol { margin: 8px 0; padding-left: 20px; }
-.build-import-guide a, .build-detected a { color: var(--accent-pale-hover); word-break: break-all; }
+.build-import-guide a:not(.build-btn), .build-detected a:not(.build-btn) { color: var(--accent-pale-hover); word-break: break-all; }
 /* Passo unico de colar o codigo dentro do painel do guia. */
 .build-guide-import-step {
   margin-top: 12px; padding: 12px; background: var(--surface-inset);
@@ -287,14 +287,18 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
 }
 .build-guide-import-step p { margin: 0 0 10px; }
 .build-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+/* Botao pode ser <button> ou link (<a>, ex.: "Abrir o guia"): mesmo
+   porte e fonte nos dois, sem sublinhado de link. */
 .build-btn {
+  display: inline-flex; align-items: center; justify-content: center;
   padding: 8px 16px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
-  border-radius: 4px; cursor: pointer; font-size: 14px;
+  border-radius: 4px; cursor: pointer; font-family: inherit; font-size: 14px; line-height: 1.2;
+  text-decoration: none;
 }
 .build-btn:hover:not(:disabled) { background: var(--surface-3); }
 .build-btn:disabled { opacity: 0.5; cursor: default; }
-.build-btn-primary { background: var(--accent-pale); border-color: var(--accent-pale); color: var(--on-accent-pale); font-weight: bold; }
-.build-btn-primary:hover:not(:disabled) { background: var(--accent-pale-hover); border-color: var(--accent-pale-hover); }
+.build-btn.build-btn-primary { background: var(--accent-pale); border-color: var(--accent-pale); color: var(--on-accent-pale); font-weight: bold; }
+.build-btn.build-btn-primary:hover:not(:disabled) { background: var(--accent-pale-hover); border-color: var(--accent-pale-hover); }
 .build-btn-small { padding: 5px 10px; font-size: 12px; }
 .build-form-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px;
@@ -462,8 +466,8 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
 .build-chip:hover { border-color: var(--accent); color: var(--accent-pale-hover); }
 .build-chip-extra { color: var(--muted); font-size: 11px; }
 .build-references { margin: 0; padding-left: 18px; line-height: 1.7; font-size: 14px; }
-.build-references a { color: var(--accent-pale); }
-.build-references a:hover { color: var(--accent-pale-hover); }
+.build-references a:not(.build-btn) { color: var(--accent-pale); }
+.build-references a:not(.build-btn):hover { color: var(--accent-pale-hover); }
 .build-diff-grid {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 16px; margin-top: 12px;
@@ -483,7 +487,7 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
   font-size: 14px; line-height: 1.5; align-items: flex-start;
 }
 .build-suggestion-chosen { border-color: var(--accent); }
-.build-suggestion a, .build-filled a { color: var(--accent-pale); }
+.build-suggestion a:not(.build-btn), .build-filled a:not(.build-btn) { color: var(--accent-pale); }
 .build-filled {
   margin-top: 18px; padding: 14px 16px; background: var(--surface-inset);
   border: 1px solid #3a4070; border-radius: 8px; font-size: 14px; line-height: 1.6;
@@ -569,7 +573,7 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
 .campaign-item-where { color: var(--text-2); }
 .campaign-item-note { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
 .campaign-sources { margin-top: 32px; border-top: 1px solid var(--border-soft); padding-top: 14px; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.campaign-sources a { color: var(--accent-pale-hover); }
+.campaign-sources a:not(.build-btn) { color: var(--accent-pale-hover); }
 .build-suggestion-match { color: var(--tone-3); font-size: 13px; font-weight: 600; }
 
 /* Sub-abas do Validador + Skills e Equipamentos */
@@ -896,7 +900,7 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
   opacity: 1; visibility: visible; transform: translateY(0);
 }
 .sources-panel { margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.6; }
-.sources-panel a { color: var(--accent-pale-hover); }
+.sources-panel a:not(.build-btn) { color: var(--accent-pale-hover); }
 .sources-panel .campaign-sources,
 .sources-panel .build-attribution,
 .sources-panel .gear-attribution { margin-top: 0; border-top: none; padding-top: 0; }

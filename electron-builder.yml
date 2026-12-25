@@ -1,0 +1,77 @@
+# Central do Exilado — configuração do electron-builder
+# Aplicado ao projeto em 2026-12-24 para o beta dos amigos.
+# Gerar o instalador:  npm run dist
+# Saída em:            release\Central-do-Exilado-Setup-0.1.0-beta.1.exe
+#                      release\Central do Exilado-0.1.0-beta.1-win.zip (portátil)
+
+appId: com.centraldoexilado.app
+productName: Central do Exilado
+copyright: © SimionatoH — Central do Exilado. Todos os direitos reservados.
+
+# Pasta de saída do instalador (fora do Git, ver .gitignore sugerido)
+directories:
+  output: release
+  buildResources: build
+
+# O que entra no pacote (ver CONTEUDO-DO-PACOTE.md para o porquê de cada item)
+files:
+  - dist/**
+  - electron/**
+  - build/icon.png
+  - package.json
+  - "!**/*.map"
+  - "!release/**"
+  - "!tests/**"
+  - "!src/**"
+  - "!*.patch"
+
+# O helper PowerShell precisa existir como arquivo de verdade no disco:
+# o powershell.exe -File NÃO consegue ler de dentro do app.asar.
+# Com asarUnpack ele vai para resources\app.asar.unpacked\electron\copiar.ps1
+# e o código resolve o caminho trocando app.asar por app.asar.unpacked
+# (trecho pronto em package-json-trechos.md, seção 3).
+asar: true
+asarUnpack:
+  - electron/copiar.ps1
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: zip
+      arch:
+        - x64
+
+nsis:
+  artifactName: Central-do-Exilado-Setup-${version}.${ext}
+  # Instalador por usuário: instala em %LOCALAPPDATA%\Programs,
+  # NÃO pede senha de administrador.
+  perMachine: false
+  # Assistente clássico (boas-vindas -> pasta -> instalar), mais familiar
+  # para quem nunca instalou app indie. Trocar para true = clique único.
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Central do Exilado
+  # Desinstalar NÃO apaga os dados do usuário (baú, lucro, equipamento).
+  # Os dados ficam em %APPDATA%\poe-currency-tracker e sobrevivem a
+  # desinstalar/reinstalar/atualizar. Nunca mudar para true sem pensar.
+  deleteAppDataOnUninstall: false
+  # Instalador em português do Brasil (1046 = pt-BR no NSIS).
+  # Conferir no primeiro build real; se o electron-builder reclamar,
+  # remover esta linha (cai para inglês, funciona igual).
+  language: "1046"
+  uninstallDisplayName: Central do Exilado ${version}
+
+# Publicação no GitHub Releases (fase 2: atualização automática usa isto).
+# Trocar "SEU-USUARIO" pelo usuário real do GitHub do Hugo.
+# Na fase 1 a Release é criada na mão pela página do GitHub (ver ROTEIRO-HUGO.md);
+# esta seção fica pronta para quando ligarmos o auto-update.
+publish:
+  provider: github
+  owner: SEU-USUARIO
+  repo: central-do-exilado
+  releaseType: prerelease

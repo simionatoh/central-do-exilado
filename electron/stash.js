@@ -141,8 +141,12 @@ const SLOTS = [
 function defaultState() {
   return {
     snapshots: [],
+    // Leitura duvidosa aguardando revisao na tabela (unico caso que
+    // pede salvamento manual); leitura limpa salva sozinha.
     pendingReading: null,
-    pendingEntries: [],
+    // Ultima leitura (quantidades + diagnostico em texto, sem imagem),
+    // para a tabela de consulta da aba Bau.
+    lastReading: null,
     calibration: { dx: 0, dy: 0, scale: 1 },
     league: 'Standard',
   };
@@ -649,12 +653,9 @@ async function captureStash(league) {
     const { values, diagnostics, emptySlots } = readAllSlots(frameBitmap, size.width, size.height, transform);
     frame = null; // descarta a captura; ficam so os numeros e o diagnostico
     const { counts, unread, matched } = countsFromSlotValues(values);
-    if (matched < 3) {
-      return {
-        ok: false,
-        error: 'Li poucos números (' + matched + ' de ' + SLOTS.length + ' slots). Confira se a stash está aberta na aba Currency, no monitor do cursor. Nenhuma leitura foi salva.',
-      };
-    }
+    // Sem erro duro por poucos numeros: quem decide salvar direto ou
+    // deixar pendente para revisao e a logica da interface
+    // (assessReading em src/stashLogic.mjs).
     const reading = {
       timestamp: new Date().toISOString(),
       league: league || state.league || 'Standard',
@@ -670,9 +671,8 @@ async function captureStash(league) {
         detected: detection.detected,
       },
     };
-    state.pendingReading = reading;
-    state.league = reading.league;
-    writeState(state);
+    // A captura nao grava nada: a interface aplica a leitura (salva
+    // direto se limpa, pendente se duvidosa) e persiste o estado.
     return { ok: true, reading, matched, total: SLOTS.length, empty: emptySlots.length, detection: reading.detection };
   } catch (e) {
     return { ok: false, error: 'Erro na leitura da stash: ' + e.message };

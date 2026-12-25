@@ -1,13 +1,18 @@
 {
-  "name": "poe-currency-tracker",
-  "version": "1.0.0",
-  "description": "Tracker de currencies do Path of Exile com abas separadas",
+  "name": "central-do-exilado",
+  "productName": "Central do Exilado",
+  "version": "0.1.0-beta.1",
+  "description": "Companheiro para Path of Exile 2: baú, lucro, preços e builds. App de fã, não afiliado à GGG.",
+  "author": "SimionatoH",
+  "copyright": "© SimionatoH — Central do Exilado. Todos os direitos reservados.",
   "main": "electron/main.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "build": "vite build",
     "start": "vite build && electron .",
-    "test:stash": "node tests/stashLogic.test.mjs && node tests/stashSlots.test.mjs"
+    "test:stash": "node tests/stashLogic.test.mjs && node tests/stashSlots.test.mjs",
+    "dist": "vite build && electron-builder --win",
+    "dist:dir": "vite build && electron-builder --win --dir"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -18,6 +23,7 @@
     "concurrently": "^8.2.2",
     "cross-env": "^7.0.3",
     "electron": "^45.0.0",
+    "electron-builder": "^26.0.0",
     "vite": "^5.0.0",
     "wait-on": "^8.0.0"
   },

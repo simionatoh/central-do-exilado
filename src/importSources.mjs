@@ -1,0 +1,237 @@
+// Origens de importacao de build reconhecidas pelo Validador.
+//
+// Caminhos legitimos apenas:
+// - Links de compartilhamento PoB (pobb.in, maxroll.gg/poe2/pob/<id>,
+//   poe.ninja/poe2/pob/<id>) resolvem direto: sao os links que o proprio
+//   Path of Building importa, com rota publica de codigo cru. A busca em
+//   si acontece no processo principal (electron/builds.js, allowlist).
+// - Paginas de guia/planner/personagem (Mobalytics, Maxroll, poe.ninja)
+//   nao sao lidas pelo app (nada de scraping nem API interna): o app
+//   reconhece o link, guarda a fonte e guia o usuario a copiar o codigo
+//   PoB que o proprio site oferece e colar no mesmo campo.
+
+export const IMPORT_SOURCES = [
+  {
+    id: 'pob',
+    label: 'Path of Building',
+    hint: 'Cole o código longo gerado em Import/Export Build → Generate (ou o XML da build).',
+  },
+  {
+    id: 'pobb',
+    label: 'pobb.in',
+    hint: 'Cole o link https://pobb.in/… que o app busca o código sozinho.',
+  },
+  {
+    id: 'maxroll',
+    label: 'Maxroll',
+    hint: 'Link maxroll.gg/poe2/pob/… importa direto. Link do guia/planner: o app te mostra onde copiar o código.',
+  },
+  {
+    id: 'poeninja',
+    label: 'poe.ninja',
+    hint: 'Cole o link da página do seu personagem que o app importa ele inteiro, com nome. Link poe.ninja/poe2/pob/… também importa direto.',
+  },
+  {
+    id: 'mobalytics',
+    label: 'Mobalytics',
+    hint: 'Cole o link do guia que o app te mostra onde copiar o código PoB dele.',
+  },
+];
+
+const GUIDE_INSTRUCTIONS = {
+  mobalytics: [
+    'Abra o guia no Mobalytics (o link que você colou fica guardado como fonte aqui).',
+    'No guia, procure a caixa "Build Planner Export" (geralmente à direita, no topo) e clique em "Copy Code" para copiar o código do Path of Building. Alguns guias também trazem um link pobb.in no texto — ele serve igual.',
+    'Volte aqui, apague o link, cole o código copiado neste mesmo campo e clique em Importar.',
+  ],
+  maxroll: [
+    'Abra o guia no Maxroll (o link que você colou fica guardado como fonte aqui).',
+    'No planner/export do guia, copie o link PoB da build (começa com maxroll.gg/poe2/pob/…) ou o código do Path of Building, se o guia mostrar um.',
+    'Volte aqui, apague o link do guia, cole o link PoB ou o código neste mesmo campo e clique em Importar.',
+  ],
+  poeninja: [
+    'Na página do personagem no poe.ninja, copie o código em "Import Code for Path of Building" (botão de copiar ao lado do código; também aparece como "Copy PoB Code").',
+    'Volte aqui e cole o código neste mesmo campo.',
+    'Clique em Importar.',
+  ],
+};
+
+const ID_SEGMENT = /^[A-Za-z0-9._~-]+$/;
+
+function parseUrlLoose(text) {
+  let trimmed = String(text || '').trim();
+  if (!trimmed) return null;
+  // Link colado junto de outro texto (ex.: copiado com legenda):
+  // pesca a URL de dentro em vez de tratar tudo como codigo.
+  if (/\s/.test(trimmed)) {
+    const found = trimmed.match(/(?:https?:\/\/)?(?:www\.)?(?:poe\.ninja|poe2\.ninja|pobb\.in|maxroll\.gg|mobalytics\.gg)\/\S+/i);
+    if (!found) return null;
+    trimmed = found[0].replace(/[),.;]+$/, '');
+  }
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  let url;
+  try { url = new URL(withScheme); } catch (e) { return null; }
+  // Sem ponto no host nao e link (codigo PoB nao tem ponto nem barra).
+  if (!url.hostname.includes('.')) return null;
+  return url;
+}
+
+function segmentsOf(url) {
+  // Conta com "#1759" no link vira fragmento da URL e o trecho
+  // "/character/<nome>" cai dentro dele: junta caminho + fragmento
+  // para o nome nao sumir.
+  const hashPath = url.hash ? url.hash.replace(/^#/, '/') : '';
+  return `${url.pathname}${hashPath}`.split('/').filter(Boolean)
+    .map((seg) => seg.replace(/[),.;]+$/, ''));
+}
+
+// Conta como a GGG espera: "ArkHadraniel#1759". No link do poe.ninja
+// ela vem "ArkHadraniel-1759" (o # viraria fragmento da URL).
+export function normalizeAccountName(raw) {
+  const account = String(raw || '').trim();
+  if (!account) return null;
+  const dashed = account.match(/^(.+)-(\d{4})$/);
+  return dashed ? `${dashed[1]}#${dashed[2]}` : account;
+}
+
+// Detecta o que foi colado. Retorna um de:
+// { kind: 'empty' }
+// { kind: 'code' } | { kind: 'xml' }
+// { kind: 'link', site, label, url, direct: true }   -> busca automatica
+// { kind: 'link', site, label, url, direct: false, instructions: [...] }
+// { kind: 'unsupported', url }
+export function detectImportSource(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return { kind: 'empty' };
+  if (trimmed.startsWith('<')) return { kind: 'xml', site: 'pob', label: 'Path of Building' };
+
+  const url = parseUrlLoose(trimmed);
+  if (!url) return { kind: 'code', site: 'pob', label: 'Path of Building' };
+
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const segments = segmentsOf(url);
+  const cleanUrl = `https://${host}${url.pathname}`;
+
+  if (host === 'pobb.in') {
+    if (segments.length && segments.every((s) => ID_SEGMENT.test(s))) {
+      return { kind: 'link', site: 'pobb', label: 'pobb.in', url: cleanUrl, direct: true };
+    }
+    return { kind: 'unsupported', url: cleanUrl };
+  }
+
+  if (host === 'maxroll.gg') {
+    if (segments[0] === 'poe2' && segments[1] === 'pob' && segments[2]
+      && ID_SEGMENT.test(segments[2])) {
+      return { kind: 'link', site: 'maxroll', label: 'Maxroll', url: cleanUrl, direct: true };
+    }
+    return {
+      kind: 'link', site: 'maxroll', label: 'Maxroll', url: cleanUrl,
+      direct: false, instructions: GUIDE_INSTRUCTIONS.maxroll,
+    };
+  }
+
+  if (host === 'poe.ninja' || host === 'poe2.ninja') {
+    const pobIndex = segments.indexOf('pob');
+    const id = pobIndex >= 0 ? segments[pobIndex + 1] : null;
+    const pobPath = (host === 'poe.ninja' && segments[0] === 'poe2' && segments[1] === 'pob')
+      || (host === 'poe2.ninja' && segments[0] === 'pob');
+    if (pobPath && id && ID_SEGMENT.test(id)) {
+      return { kind: 'link', site: 'poeninja', label: 'poe.ninja', url: cleanUrl, direct: true };
+    }
+    // Pagina de personagem: o nome vem no proprio link, em dois
+    // formatos reais do poe.ninja:
+    //   /poe2/profile/<conta>[/<liga>]/character/<nome>
+    //   /poe2/builds/<liga>/character/<conta>/<nome>
+    // No segundo, o segmento logo apos "character" e a conta, nao o
+    // nome — era um dos furos: o nome nao vinha (ou vinha a conta).
+    const charIndex = segments.indexOf('character');
+    let characterName = null;
+    let accountName = null;
+    if (charIndex >= 0) {
+      const buildsForm = segments.slice(0, charIndex).includes('builds')
+        && !segments.slice(0, charIndex).includes('profile');
+      const decode = (seg) => {
+        if (!seg) return null;
+        try { return decodeURIComponent(seg); } catch (e) { return seg; }
+      };
+      characterName = decode(segments[charIndex + (buildsForm ? 2 : 1)]);
+      // A conta tambem esta no link: builds/<liga>/character/<conta>/<nome>
+      // ou profile/<conta>[/<liga>]/character/<nome>. Com conta + nome,
+      // o Meu equipamento busca o personagem direto na GGG numa
+      // colagem so, sem pedir codigo depois.
+      const profileIndex = segments.indexOf('profile');
+      let rawAccount = buildsForm
+        ? segments[charIndex + 1]
+        : (profileIndex >= 0 ? segments[profileIndex + 1] : null);
+      // Conta colada com "#1759" literal: o fragmento quebra a conta
+      // em dois segmentos ("ArkHadraniel" + "1759"); junta de volta.
+      const accountIndex = buildsForm ? charIndex + 1 : profileIndex + 1;
+      if (rawAccount && /^\d{4}$/.test(segments[accountIndex + 1] || '')
+        && !rawAccount.includes('#') && !/-\d{4}$/.test(rawAccount)) {
+        rawAccount = `${rawAccount}#${segments[accountIndex + 1]}`;
+      }
+      accountName = normalizeAccountName(decode(rawAccount));
+    }
+    return {
+      kind: 'link', site: 'poeninja', label: 'poe.ninja', url: cleanUrl,
+      direct: false, instructions: GUIDE_INSTRUCTIONS.poeninja,
+      characterName, accountName,
+    };
+  }
+
+  if (host === 'mobalytics.gg') {
+    return {
+      kind: 'link', site: 'mobalytics', label: 'Mobalytics', url: cleanUrl,
+      direct: false, instructions: GUIDE_INSTRUCTIONS.mobalytics,
+    };
+  }
+
+  return { kind: 'unsupported', url: cleanUrl };
+}
+
+// O que fazer com um texto recem-colado no passo de importacao do guia:
+// colar substitui o campo inteiro (nunca concatena com o que ja estava la)
+// e, se for codigo/link direto, ja importa sem segundo clique. Link de
+// pagina de guia e link desconhecido nao importam: a UI explica o passo.
+export function pastedImportAction(text) {
+  const detected = detectImportSource(text);
+  if (detected.kind === 'empty') return { action: 'empty', detected };
+  if (detected.kind === 'unsupported') return { action: 'unsupported', detected };
+  if (detected.kind === 'link' && !detected.direct) {
+    return { action: 'guide-link', detected };
+  }
+  return { action: 'import', detected };
+}
+
+export function unsupportedLinkMessage() {
+  return 'Esse link eu não reconheço. Aceito código do Path of Building, '
+    + 'links do pobb.in, do Maxroll (maxroll.gg/poe2/pob/…), do poe.ninja '
+    + '(poe.ninja/poe2/pob/…) e links de guia do Mobalytics, Maxroll e poe.ninja.';
+}
+
+// Nome do personagem vindo do link de pagina (poe.ninja
+// .../character/<nome>). No Meu equipamento o link importa o
+// personagem inteiro numa colagem so (busca oficial na GGG); o nome
+// pendente abaixo so serve de reserva quando a pessoa prefere colar
+// o codigo do PoB depois do link. Fica so na memoria da sessao.
+// A chave antiga continua conhecida so para a limpeza de abertura
+// apagar o que versoes anteriores guardaram.
+export const PENDING_CHARACTER_NAME_KEY = 'central-do-exilado:pending-character-name:v1';
+
+let pendingName = null;
+
+export function rememberPendingCharacterName(detected) {
+  const name = typeof detected?.characterName === 'string' && detected.characterName.trim()
+    ? detected.characterName.trim().slice(0, 64) : null;
+  if (!name) return null;
+  pendingName = name;
+  return name;
+}
+
+export function pendingCharacterName() {
+  return pendingName;
+}
+
+export function clearPendingCharacterName() {
+  pendingName = null;
+}

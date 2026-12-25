@@ -1,12 +1,22 @@
-﻿const { app, BrowserWindow, Menu, globalShortcut, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, globalShortcut, ipcMain, nativeTheme } = require('electron');
 const path = require('path');
 const fs = require('fs');
+
+// Nome novo do app, mas a pasta de dados continua a antiga
+// (poe-currency-tracker) para nao perder baú, leituras e cache
+// de quem ja usava o app com o nome anterior.
+app.setPath('userData', path.join(app.getPath('appData'), 'poe-currency-tracker'));
+app.setName('Central do Exilado');
 
 const DATA_PATH = path.join(app.getPath('userData'), 'poe-currencies.json');
 
 function createWindow() {
   const win = new BrowserWindow({
-    title: 'Rastreador de Moedas do PoE',
+    title: 'Central do Exilado',
+    // Acompanha o tema do computador: fundo da janela igual ao tema
+    // (a tela em si usa prefers-color-scheme nos tokens de cor).
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#121212' : '#f2f3f5',
+    icon: path.join(__dirname, '../build/icon.png'),
     width: 1200,
     height: 800,
     webPreferences: {
@@ -15,6 +25,16 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+
+  nativeTheme.on('updated', () => {
+    if (!win.isDestroyed()) {
+      win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#121212' : '#f2f3f5');
+    }
+  });
+
+  // Print da janela liberado: o usuario pode tirar screenshot do app
+  // focado/selecionado. Nada de protecao de conteudo bloqueando captura.
+  win.setContentProtection(false);
 
   if (process.env.VITE_DEV_SERVER_URL) {
     win.loadURL(process.env.VITE_DEV_SERVER_URL);
@@ -41,6 +61,16 @@ function writeData(data) {
 let mainWindow = null;
 
 app.whenReady().then(() => {
+  // Limpeza dos 3 dias: apaga cache baixado parado ha mais de 3 dias
+  // (arvore, arte, catalogo, imagens), silencioso e sem travar a
+  // abertura. Bau/lucro e dados do usuario nunca entram nisso.
+  setImmediate(() => {
+    try {
+      require('./cacheCleanup')
+        .cleanupExpiredCaches(app.getPath('userData'))
+        .catch(() => {});
+    } catch (e) { /* limpeza nunca impede abrir o app */ }
+  });
   // Sem menu padrao do Electron (File/Edit/View/Window em ingles): o
   // app nao usa nenhum item dele.
   Menu.setApplicationMenu(null);
@@ -67,5 +97,7 @@ ipcMain.handle('currency:write', (event, data) => {
   writeData(data);
   return { success: true };
 });
-require('./preco');
+require('./preco').registrarCapturaEquipamento(() => mainWindow, ipcMain);
 require('./stash').registerStash(ipcMain, () => mainWindow);
+require('./builds').registerBuilds(ipcMain);
+require('./currentLeague').registerCurrentLeague(ipcMain);

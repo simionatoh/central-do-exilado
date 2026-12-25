@@ -1,8 +1,55 @@
-﻿const { app, BrowserWindow, clipboard, globalShortcut, net, screen } = require('electron');
+﻿// Fora do Electron (testes em node), require('electron') devolve o
+// caminho do binario; o guard permite importar as funcoes puras.
+let electron = {};
+if (process.versions.electron) {
+  try { const e = require('electron'); if (e && typeof e === 'object') electron = e; } catch (e) { /* sem electron */ }
+}
+const { app, BrowserWindow, clipboard, globalShortcut, net, screen } = electron;
+const fs = require('fs');
+const path = require('path');
 
 const BASE = 'https://br.pathofexile.com';
-const LIGA = ''; // vazio = primeira liga da lista
-const HEADERS = { 'Content-Type': 'application/json', 'User-Agent': 'poe-tracker/1.0 (uso pessoal)' };
+
+// Liga ativa do app (a mesma do seletor nas telas): fica gravada no
+// estado do bau, que a interface atualiza a cada troca de liga e na
+// abertura (validacao da liga atual). Solo Self-Found nao tem
+// mercado, entao o preco de referencia vem da liga de troca da
+// mesma familia. O mapeamento e dinamico (vale para qualquer liga
+// atual validada, nao so a embutida); quem chama confere o id na
+// lista do trade e cai para a primeira liga se nao existir.
+// Manter em sincronia com src/leagues.mjs.
+const CURRENT_LEAGUE = 'Conquerors of Wraeclast';
+const tradeLeagueFor = (league) => {
+  const normalized = String(league || '')
+    .replace(/^HC SSF /, 'Hardcore Solo Self-Found ')
+    .replace(/^Hardcore SSF /, 'Hardcore Solo Self-Found ')
+    .replace(/^HC /, 'Hardcore ')
+    .replace(/^SSF /, 'Solo Self-Found ');
+  if (!normalized) return null;
+  if (normalized === 'Standard' || normalized === 'Solo Self-Found') return 'Standard';
+  if (normalized === 'Hardcore' || normalized === 'Hardcore Solo Self-Found') return 'Hardcore';
+  if (normalized.startsWith('Hardcore Solo Self-Found ')) {
+    return 'HC ' + normalized.slice('Hardcore Solo Self-Found '.length);
+  }
+  if (normalized.startsWith('Solo Self-Found ')) {
+    return normalized.slice('Solo Self-Found '.length);
+  }
+  if (normalized.startsWith('Hardcore ')) return 'HC ' + normalized.slice('Hardcore '.length);
+  return normalized;
+};
+const isSsfLeague = (league) => /^(Solo Self-Found|Hardcore Solo Self-Found|SSF |HC SSF )/.test(league || '')
+  || league === 'Hardcore SSF';
+
+function activeLeague() {
+  try {
+    const statePath = path.join(app.getPath('userData'), 'poe-stash.json');
+    const state = JSON.parse(fs.readFileSync(statePath, 'utf-8'));
+    return state.league || 'Standard';
+  } catch (e) {
+    return 'Standard';
+  }
+}
+const HEADERS = { 'Content-Type': 'application/json', 'User-Agent': 'central-do-exilado/1.0 (uso pessoal)' };
 
 let popup = null, timer = null, ocupado = false, liberadoEm = 0, catalogo = null;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,18 +82,19 @@ function mostrar(dados) {
     popup = new BrowserWindow({ width: 330, height: 120, frame: false, transparent: true,
       resizable: false, show: false, alwaysOnTop: true, focusable: false, skipTaskbar: true });
     popup.setAlwaysOnTop(true, 'screen-saver');
+    popup.setContentProtection(false); // captura de tela liberada
   }
   const janela = popup;
   const css = '<meta charset="utf-8"><style>'
     + 'body{margin:0;font:13px "Segoe UI",sans-serif;color:#ddd;overflow:hidden;cursor:pointer;user-select:none}'
-    + '.c{background:#121214;border:1px solid #5a4a2a;border-radius:10px;padding:12px 14px}'
+    + '.c{background:#121214;border:1px solid #4a5296;border-radius:10px;padding:12px 14px}'
     + '.t{font-weight:600;font-size:14px;margin-bottom:8px}'
     + '.p{display:flex;align-items:center;gap:8px;font-size:38px;font-weight:700;color:#fff;line-height:1.1}'
-    + '.p img{width:36px;height:36px}.m{color:#c8aa6e;font-weight:600}'
+    + '.p img{width:36px;height:36px}.m{color:#99a1f8;font-weight:600}'
     + '.s{color:#999;font-size:12px;margin-top:4px}'
     + '.ch{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}'
     + '.ch span{background:#222226;border-radius:5px;padding:2px 8px}'
-    + '.a{margin-top:8px;background:#3a2a0c;color:#ffcc66;border-radius:5px;padding:5px 8px;font-size:12px}'
+    + '.a{margin-top:8px;background:#22264a;color:#c3c8fb;border-radius:5px;padding:5px 8px;font-size:12px}'
     + '.r{border-top:1px solid #2c2c30;margin-top:8px;padding-top:6px;color:#777;font-size:11px}'
     + '</style>';
 
@@ -158,19 +206,28 @@ function interpretar(texto, { bases, mods }) {
 }
 
 const { spawn } = require('child_process');
-const path = require('path');
 let teclas = null;
+
+// No app empacotado o helper mora fora do asar (asarUnpack no
+// electron-builder.yml), porque o powershell.exe -File nao le de
+// dentro do app.asar. Em desenvolvimento o caminho nao contem
+// "app.asar" e nada muda.
+function caminhoCopiarPs1() {
+  return path.join(__dirname, 'copiar.ps1').replace('app.asar', 'app.asar.unpacked');
+}
 
 function ajudante() {
   if (!teclas || teclas.exitCode !== null) {
     teclas = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'RemoteSigned',
-      '-File', path.join(__dirname, 'copiar.ps1')]);
+      '-File', caminhoCopiarPs1()]);
     teclas.stderr.on('data', (d) => console.log('copiar.ps1: ' + d));
   }
   return teclas;
 }
-app.whenReady().then(ajudante);
-app.on('will-quit', () => teclas && teclas.kill());
+if (app) {
+  app.whenReady().then(ajudante);
+  app.on('will-quit', () => teclas && teclas.kill());
+}
 
 async function copiar() {
   await clipboard.clear();
@@ -195,7 +252,10 @@ async function verificar() {
     const item = interpretar(texto, await carregarCatalogo());
     mostrar([item.titulo, 'Consultando...']);
 
-    const liga = LIGA || (await api('data/leagues')).result[0].id;
+    const ligaAtiva = activeLeague();
+    const ligaTrade = tradeLeagueFor(ligaAtiva);
+    const ligasTrade = (await api('data/leagues')).result.map((l) => l.id);
+    const liga = ligasTrade.includes(ligaTrade) ? ligaTrade : ligasTrade[0];
     const buscar = (grupo) => api('search/poe2/' + encodeURIComponent(liga), {
       query: { status: { option: 'online' }, ...item.query, stats: [grupo] }, sort: { price: 'asc' } });
     const total = item.filtros.length;
@@ -206,7 +266,7 @@ async function verificar() {
       usados = 'ao menos ' + (total - 1) + ' de ' + total;
     }
     liberadoEm = Date.now() + 5000;
-    if (!busca.result.length) return mostrar([item.titulo, 'Sem anúncios parecidos em ' + liga]);
+    if (!busca.result.length) return mostrar([item.titulo, 'Sem anúncios parecidos em ' + liga + (isSsfLeague(ligaAtiva) ? ' (preço de referência: ' + ligaAtiva + ' não tem mercado)' : '')]);
     const dados = await api('fetch/' + busca.result.slice(0, 10).join(',') + '?query=' + busca.id);
 
     if (!moedas) {
@@ -231,8 +291,8 @@ async function verificar() {
     if (linhas[0].qtd < 4) avisos.push('Poucos anúncios: confira antes de vender');
     if (usados.startsWith('ao menos')) avisos.push('Comparação parcial: ' + usados + ' modificadores');
     if (item.faltaram) avisos.push(item.faltaram + ' modificador(es) fora da busca');
-    const cor = item.query.name ? '#e0832f' : item.titulo.includes(' - ') ? '#ffe066' : '#9999ff';
-    mostrar({ titulo: item.titulo, cor, linhas, avisos, rodape: liga + ' · tire o mouse para fechar' });
+    const cor = item.query.name ? '#aeb6fa' : item.titulo.includes(' - ') ? '#8b94f7' : '#c3c8fb';
+    mostrar({ titulo: item.titulo, cor, linhas, avisos, rodape: (isSsfLeague(ligaAtiva) ? ligaAtiva + ' · preço de referência de ' + liga : liga) + ' · tire o mouse para fechar' });
   } catch (e) {
     console.error(e);
     mostrar(['Erro', e.message]);
@@ -241,6 +301,53 @@ async function verificar() {
   }
 }
 
-app.whenReady().then(() => {
-  globalShortcut.register('Alt+E', verificar);
-});
+if (app) {
+  app.whenReady().then(() => {
+    globalShortcut.register('Alt+E', verificar);
+  });
+}
+
+// F8: captura a peca sob o mouse para a aba "Meu equipamento". Mesmo
+// mecanismo do Alt+E (copiar.ps1 manda Ctrl+C no jogo), sem letra que
+// ande com o personagem e sem conflito com F7 (bau) e Alt+E (preco).
+// O texto vai para a interface, que interpreta, encaixa no slot da
+// liga ativa e devolve o recado ("Capacete salvo: ...") pelo IPC
+// gear:capture-feedback, mostrado aqui no overlay.
+let capturandoEquipamento = false;
+function registrarCapturaEquipamento(getWindow, ipcMain) {
+  if (!app) return;
+  app.whenReady().then(() => {
+    globalShortcut.register('F8', async () => {
+      if (capturandoEquipamento) return;
+      capturandoEquipamento = true;
+      vigiar();
+      try {
+        const texto = await copiar();
+        if (!texto) {
+          mostrar(['Nenhum item copiado', 'Deixe o mouse sobre a peça equipada e aperte F8 de novo']);
+          return;
+        }
+        const win = getWindow && getWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('gear:capture-item', texto);
+        } else {
+          mostrar(['Item lido', 'Abra a aba Meu equipamento para conferir']);
+        }
+      } catch (e) {
+        mostrar(['Erro ao ler o item', e.message]);
+      } finally {
+        capturandoEquipamento = false;
+      }
+    });
+  });
+  if (ipcMain) {
+    ipcMain.handle('gear:capture-feedback', (event, linhas) => {
+      const lista = (Array.isArray(linhas) ? linhas : [linhas])
+        .filter((l) => typeof l === 'string' && l);
+      if (lista.length) mostrar(lista);
+      return { ok: true };
+    });
+  }
+}
+
+module.exports = { CURRENT_LEAGUE, tradeLeagueFor, isSsfLeague, registrarCapturaEquipamento };

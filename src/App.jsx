@@ -258,6 +258,60 @@ export function LeagueTurnoverNotice({ endedLeague, newLeague, plan, onConfirm, 
   );
 }
 
+// Pop-up discreto de atualizacao: aparece quando o app instalado
+// encontra versao nova no GitHub Releases. Nada baixa nem instala
+// sem o clique da pessoa; "Depois" esconde ate a proxima abertura
+// (ou ate procurar de novo em Configuracoes).
+export function UpdateNotice({ update, onUpdate, onRestart, onLater }) {
+  if (!update) return null;
+  const { status, version, percent } = update;
+  if (status === 'available') {
+    return (
+      <div className="update-notice" role="status">
+        <p>
+          <b>{t('Tem atualização nova', 'A new update is available')}{version ? <>: {version}</> : null}.</b>{' '}
+          {t('Quer atualizar agora? Seu baú, seu lucro e suas configurações ficam como estão.',
+            'Update now? Your stash, profit and settings stay as they are.')}
+        </p>
+        <div className="league-turnover-actions">
+          <button className="btn-add" onClick={onUpdate}>{t('Atualizar agora', 'Update now')}</button>
+          <button className="btn-cancel" onClick={onLater}>{t('Depois', 'Later')}</button>
+        </div>
+      </div>
+    );
+  }
+  if (status === 'downloading') {
+    const pct = typeof percent === 'number' ? percent : 0;
+    return (
+      <div className="update-notice" role="status">
+        <p>
+          <b>{t('Baixando a atualização', 'Downloading the update')}{version ? <> {version}</> : null}… {pct}%</b>{' '}
+          {t('Pode continuar usando o app.', 'You can keep using the app.')}
+        </p>
+        <div className="update-progress" aria-hidden="true">
+          <div className="update-progress-bar" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    );
+  }
+  if (status === 'downloaded') {
+    return (
+      <div className="update-notice" role="status">
+        <p>
+          <b>{t('Atualização baixada', 'Update downloaded')}{version ? <>: {version}</> : null}.</b>{' '}
+          {t('Reinicie para concluir — o app faz o resto sozinho.',
+            'Restart to finish — the app does the rest on its own.')}
+        </p>
+        <div className="league-turnover-actions">
+          <button className="btn-add" onClick={onRestart}>{t('Reiniciar agora', 'Restart now')}</button>
+          <button className="btn-cancel" onClick={onLater}>{t('Depois', 'Later')}</button>
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
 // Ultima liga atual conhecida (validada online numa abertura
 // anterior). E nela que o app abre enquanto a validacao nova nao
 // responde; consultar Standard numa sessao nao muda a abertura
@@ -627,6 +681,39 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
     const api = typeof window !== 'undefined' ? window.electronAPI : null;
     if (api && typeof api.setDownloadsWatch === 'function') api.setDownloadsWatch(enabled);
   };
+  // Atualizacao do app: o app instalado procura sozinho ao abrir e
+  // avisa no pop-up; aqui fica o botao manual, com resposta discreta.
+  const [updateMessage, setUpdateMessage] = useState('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const checkUpdate = async () => {
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    if (!api || typeof api.checkForUpdate !== 'function') {
+      setUpdateMessage(t('A atualização automática funciona no app instalado.', 'Automatic updates work in the installed app.'));
+      return;
+    }
+    setCheckingUpdate(true);
+    setUpdateMessage(t('Procurando atualização…', 'Checking for updates…'));
+    try {
+      const result = await api.checkForUpdate();
+      if (result && result.status === 'available') {
+        setUpdateMessage(t('Achou versão nova', 'Found a new version') + (result.version ? `: ${result.version}` : '')
+          + t('. É só clicar em "Atualizar agora" no aviso.', '. Just click "Update now" in the notice.'));
+      } else if (result && (result.status === 'downloading' || result.status === 'downloaded')) {
+        setUpdateMessage(t('A atualização já está a caminho — veja o aviso na tela.', 'The update is already on its way — see the notice on screen.'));
+      } else if (result && result.status === 'dev') {
+        setUpdateMessage(t('A atualização automática funciona no app instalado.', 'Automatic updates work in the installed app.'));
+      } else if (result && result.status === 'error') {
+        setUpdateMessage(t('Não deu para procurar agora. Confira sua conexão e tente de novo.', 'Could not check right now. Check your connection and try again.'));
+      } else {
+        setUpdateMessage(t('Você já está na versão mais nova', 'You are already on the newest version')
+          + (result && result.currentVersion ? ` (${result.currentVersion})` : '') + '.');
+      }
+    } catch (e) {
+      setUpdateMessage(t('Não deu para procurar agora. Confira sua conexão e tente de novo.', 'Could not check right now. Check your connection and try again.'));
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
   const leagueCurrencies = currencies.filter((c) => (c.league || 'Standard') === league);
   const exportCsv = () => {
     const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
@@ -753,6 +840,14 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
             />
             {' '}{t('Avisar quando eu baixar uma build', 'Tell me when I download a build')}
           </label>
+        </div>
+        <div className="settings-move-league">
+          <h3>{t('Atualização do app', 'App update')}</h3>
+          <p>{t('Ao abrir, o app instalado procura versão nova sozinho e avisa com um pop-up — nada baixa nem instala sem você clicar. Seu baú, seu lucro e suas configurações ficam como estão.', 'When it opens, the installed app checks for a new version on its own and shows a pop-up — nothing downloads or installs without your click. Your stash, profit and settings stay as they are.')}</p>
+          <button className="btn-add" onClick={checkUpdate} disabled={checkingUpdate}>
+            {checkingUpdate ? t('Procurando…', 'Checking…') : t('Procurar atualização', 'Check for updates')}
+          </button>
+          {updateMessage && <p className="note">{updateMessage}</p>}
         </div>
         <p className="note">Para o app ficar leve: arquivos baixados da internet (árvore, imagens, catálogo) que ficarem mais de 3 dias sem uso são apagados ao abrir o app — se você voltar a consultar, baixa de novo. As abas Builds e Meu equipamento começam limpas a cada abertura, sem histórico: é só colar o link/código ou procurar a build de novo. Seu baú, seu lucro e suas marcações do Guia da Campanha ficam salvos.</p>
         <p className="note">Os dados ficam salvos em: <code>%APPDATA%/poe-currency-tracker/poe-currencies.json</code></p>
@@ -1123,6 +1218,35 @@ export default function App() {
       if (file && file.name && file.data) setPendingBuildDownload(file);
     });
   }, []);
+  // Atualizacao automatica: o processo principal avisa quando acha
+  // versao nova (verificacao da abertura ou botao em Configuracoes).
+  // O pop-up espera o clique; "Depois" esconde nesta sessao, mas uma
+  // procura manual nova mostra de novo.
+  const [updateState, setUpdateState] = useState(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
+  useEffect(() => {
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    if (!api || typeof api.onUpdateStatus !== 'function') return undefined;
+    return api.onUpdateStatus((state) => {
+      if (!state) return;
+      if (state.status === 'available' || state.status === 'downloading' || state.status === 'downloaded') {
+        setUpdateState(state);
+        if (state.status !== 'downloading') setUpdateDismissed(false);
+      } else if (state.status === 'uptodate' || state.status === 'error') {
+        // Resposta da procura manual fica em Configuracoes; aqui nao
+        // aparece nada (silencio na abertura, como combinado).
+        setUpdateState((cur) => (cur && cur.status === 'downloading' ? cur : null));
+      }
+    });
+  }, []);
+  const startUpdateDownload = () => {
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    if (api && typeof api.downloadUpdate === 'function') api.downloadUpdate();
+  };
+  const restartToUpdate = () => {
+    const api = typeof window !== 'undefined' ? window.electronAPI : null;
+    if (api && typeof api.restartToUpdate === 'function') api.restartToUpdate();
+  };
   const [modalOpen, setModalOpen] = useState(false);
   const [newType, setNewType] = useState('Chaos Orb');
   const [newAmount, setNewAmount] = useState('1');
@@ -1617,6 +1741,15 @@ export default function App() {
         <TabButton active={tab === 'items'} label={t('Meu equipamento', 'My Gear')} description={getLanguage() === 'en' ? TAB_DESCRIPTIONS_EN.items : TAB_DESCRIPTIONS.items} onClick={() => setTab('items')} />
         <TabButton active={tab === 'campaign'} label={t('Guia da Campanha', 'Campaign Guide')} description={getLanguage() === 'en' ? TAB_DESCRIPTIONS_EN.campaign : TAB_DESCRIPTIONS.campaign} onClick={() => setTab('campaign')} />
       </nav>
+
+      {updateState && !updateDismissed && (
+        <UpdateNotice
+          update={updateState}
+          onUpdate={startUpdateDownload}
+          onRestart={restartToUpdate}
+          onLater={() => setUpdateDismissed(true)}
+        />
+      )}
 
       {leagueNotice && (
         <LeagueTurnoverNotice

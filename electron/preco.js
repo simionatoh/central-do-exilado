@@ -51,7 +51,74 @@ function activeLeague() {
 }
 const HEADERS = { 'Content-Type': 'application/json', 'User-Agent': 'central-do-exilado/1.0 (uso pessoal)' };
 
-let popup = null, timer = null, ocupado = false, liberadoEm = 0, catalogo = null;
+let popup = null, timer = null, ocupado = false, pendente = false, catalogo = null, ligasCache = null;
+
+// Limite oficial da API de comercio (trade2), lido dos headers
+// X-Rate-Limit-* de cada resposta (formato hits:periodo:restricao,
+// em segundos). Conferido ao vivo em 2026-12-24:
+//   busca: 5/10s, 15/60s, 30/300s, 600/6h
+//   fetch: 12/4s, 16/12s, 50/300s, 1000/6h
+// O app agenda cada consulta dentro dessas janelas, com espacamento
+// minimo entre buscas de 2s (o que a janela de 5/10s permite), em vez
+// do cooldown fixo de 5s de antes. Se a GGG mudar os numeros, os
+// headers novos mandam. 429 respeita o Retry-After, sem martelar.
+const ESPACAMENTO_MS = { 'trade-search-request-limit': 2000, 'trade-fetch-request-limit': 400 };
+const politicas = new Map(); // politica -> { regras, tempos: [], bloqueadoAte, ultima }
+function parseRateLimit(valor) {
+  return String(valor || '').split(',').map((parte) => {
+    const [hits, periodo, restricao] = parte.split(':').map(Number);
+    return { hits, periodo, restricao };
+  }).filter((r) => r.hits > 0 && r.periodo > 0);
+}
+function esperaRateLimit(regras, tempos, agora, espacamento = 0) {
+  let esperaMs = 0;
+  if (espacamento && tempos.length) {
+    esperaMs = Math.max(esperaMs, tempos[tempos.length - 1] + espacamento - agora);
+  }
+  for (const regra of regras || []) {
+    const janela = tempos.filter((t) => agora - t < regra.periodo * 1000);
+    if (janela.length >= regra.hits) {
+      // Espera a consulta mais antiga da janela sair, com 100ms de margem.
+      esperaMs = Math.max(esperaMs, janela[janela.length - regra.hits] + regra.periodo * 1000 + 100 - agora);
+    }
+  }
+  return Math.max(0, esperaMs);
+}
+function politicaDe(caminho) {
+  if (caminho.startsWith('search/')) return 'trade-search-request-limit';
+  if (caminho.startsWith('fetch/')) return 'trade-fetch-request-limit';
+  return null;
+}
+async function aguardarLimite(caminho) {
+  const nome = politicaDe(caminho);
+  if (!nome) return;
+  let pol = politicas.get(nome);
+  if (!pol) { pol = { regras: [], tempos: [], bloqueadoAte: 0 }; politicas.set(nome, pol); }
+  for (;;) {
+    const agora = Date.now();
+    const esperaMs = Math.max(pol.bloqueadoAte - agora,
+      esperaRateLimit(pol.regras, pol.tempos, agora, ESPACAMENTO_MS[nome] || 0));
+    if (esperaMs <= 0) break;
+    await espera(Math.min(esperaMs, 30000));
+    if (Date.now() < pol.bloqueadoAte && pol.bloqueadoAte - Date.now() > 30000) {
+      throw new Error('Limite de consultas. Aguarde ' + Math.ceil((pol.bloqueadoAte - Date.now()) / 1000) + ' s');
+    }
+  }
+  pol.tempos.push(Date.now());
+  const corte = Date.now() - 21600000;
+  pol.tempos = pol.tempos.filter((t) => t > corte);
+}
+function observarLimite(caminho, headers) {
+  const nome = headers.get('x-rate-limit-policy') || politicaDe(caminho);
+  if (!nome) return;
+  let pol = politicas.get(nome);
+  if (!pol) { pol = { regras: [], tempos: [], bloqueadoAte: 0 }; politicas.set(nome, pol); }
+  const regras = parseRateLimit(headers.get('x-rate-limit-ip'));
+  if (regras.length) pol.regras = regras;
+  const estado = parseRateLimit(headers.get('x-rate-limit-ip-state'));
+  const restricao = Math.max(0, ...estado.map((e) => e.restricao || 0));
+  if (restricao > 0) pol.bloqueadoAte = Math.max(pol.bloqueadoAte, Date.now() + restricao * 1000);
+}
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const fmtNum = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 const escapar = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -133,11 +200,18 @@ function mostrar(dados) {
 }
 
 async function api(caminho, corpo) {
+  await aguardarLimite(caminho);
   const r = await net.fetch(BASE + '/api/trade2/' + caminho, {
     method: corpo ? 'POST' : 'GET', headers: HEADERS, body: corpo && JSON.stringify(corpo) });
+  observarLimite(caminho, r.headers);
   if (r.status === 429) {
     const s = Number(r.headers.get('retry-after')) || 60;
-    liberadoEm = Date.now() + s * 1000;
+    const nome = r.headers.get('x-rate-limit-policy') || politicaDe(caminho);
+    if (nome) {
+      const pol = politicas.get(nome) || { regras: [], tempos: [], bloqueadoAte: 0 };
+      pol.bloqueadoAte = Math.max(pol.bloqueadoAte, Date.now() + s * 1000);
+      politicas.set(nome, pol);
+    }
     throw new Error('Limite de consultas. Aguarde ' + s + ' s');
   }
   if (!r.ok) throw new Error('Mercado respondeu ' + r.status + ': ' + (await r.text()).slice(0, 120));
@@ -242,9 +316,8 @@ async function copiar() {
 }
 
 async function verificar() {
-  if (ocupado) return;
   vigiar();
-  if (Date.now() < liberadoEm) return mostrar(['Aguarde alguns segundos']);
+  if (ocupado) { pendente = true; return; } // fila: roda de novo com o item sob o mouse
   ocupado = true;
   try {
     const texto = await copiar();
@@ -254,7 +327,8 @@ async function verificar() {
 
     const ligaAtiva = activeLeague();
     const ligaTrade = tradeLeagueFor(ligaAtiva);
-    const ligasTrade = (await api('data/leagues')).result.map((l) => l.id);
+    if (!ligasCache) ligasCache = (await api('data/leagues')).result.map((l) => l.id);
+    const ligasTrade = ligasCache;
     const liga = ligasTrade.includes(ligaTrade) ? ligaTrade : ligasTrade[0];
     const buscar = (grupo) => api('search/poe2/' + encodeURIComponent(liga), {
       query: { status: { option: 'online' }, ...item.query, stats: [grupo] }, sort: { price: 'asc' } });
@@ -265,7 +339,6 @@ async function verificar() {
       busca = await buscar({ type: 'count', value: { min: total - 1 }, filters: item.filtros });
       usados = 'ao menos ' + (total - 1) + ' de ' + total;
     }
-    liberadoEm = Date.now() + 5000;
     if (!busca.result.length) return mostrar([item.titulo, 'Sem anúncios parecidos em ' + liga + (isSsfLeague(ligaAtiva) ? ' (preço de referência: ' + ligaAtiva + ' não tem mercado)' : '')]);
     const dados = await api('fetch/' + busca.result.slice(0, 10).join(',') + '?query=' + busca.id);
 
@@ -298,6 +371,7 @@ async function verificar() {
     mostrar(['Erro', e.message]);
   } finally {
     ocupado = false;
+    if (pendente) { pendente = false; verificar(); }
   }
 }
 
@@ -350,4 +424,4 @@ function registrarCapturaEquipamento(getWindow, ipcMain) {
   }
 }
 
-module.exports = { CURRENT_LEAGUE, tradeLeagueFor, isSsfLeague, registrarCapturaEquipamento };
+module.exports = { CURRENT_LEAGUE, tradeLeagueFor, isSsfLeague, registrarCapturaEquipamento, parseRateLimit, esperaRateLimit, ESPACAMENTO_MS };

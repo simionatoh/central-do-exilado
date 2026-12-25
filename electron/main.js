@@ -102,3 +102,7 @@ require('./stash').registerStash(ipcMain, () => mainWindow);
 require('./builds').registerBuilds(ipcMain);
 require('./currentLeague').registerCurrentLeague(ipcMain);
 require('./downloadsWatch').registerDownloadsWatch(ipcMain, () => mainWindow, app);
+// Atualizacao automatica pelo GitHub Releases: so no app instalado,
+// verifica ao abrir em segundo plano e so baixa/instala com o clique
+// da pessoa no pop-up. Em desenvolvimento nao faz nada.
+require('./updater').registerUpdater(ipcMain, () => mainWindow, app);

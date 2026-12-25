@@ -1,8 +1,8 @@
 # Central do Exilado — configuração do electron-builder
 # Aplicado ao projeto em 2026-12-24 para o beta dos amigos.
 # Gerar o instalador:  npm run dist
-# Saída em:            release\Central-do-Exilado-Setup-0.1.0-beta.1.exe
-#                      release\Central do Exilado-0.1.0-beta.1-win.zip (portátil)
+# Saída em:            release\Central-do-Exilado-Setup-0.1.0-beta.2.exe
+#                      release\Central do Exilado-0.1.0-beta.2-win.zip (portátil)
 
 appId: com.centraldoexilado.app
 productName: Central do Exilado
@@ -66,12 +66,16 @@ nsis:
   language: "1046"
   uninstallDisplayName: Central do Exilado ${version}
 
-# Publicação no GitHub Releases (fase 2: atualização automática usa isto).
-# Trocar "SEU-USUARIO" pelo usuário real do GitHub do Hugo.
-# Na fase 1 a Release é criada na mão pela página do GitHub (ver ROTEIRO-HUGO.md);
-# esta seção fica pronta para quando ligarmos o auto-update.
+# Publicação e atualização automática pelo GitHub Releases.
+# O electron-builder gera o app-update.yml a partir daqui, e o
+# electron-updater (electron/updater.js) procura versão nova em
+# SimionatoH/central-do-exilado ao abrir o app instalado.
+# IMPORTANTE ao criar cada Release na mão: anexar o Setup.exe E o
+# latest.yml (e o .blockmap, se sair) da pasta release — é o
+# latest.yml que o app lê para saber que há versão nova. Sem ele,
+# ninguém recebe o aviso de atualização.
 publish:
   provider: github
-  owner: SEU-USUARIO
+  owner: SimionatoH
   repo: central-do-exilado
   releaseType: prerelease

@@ -36,4 +36,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('stash:capture-result', listener);
     return () => ipcRenderer.removeListener('stash:capture-result', listener);
   },
+  checkForUpdate: () => ipcRenderer.invoke('updater:check'),
+  downloadUpdate: () => ipcRenderer.invoke('updater:download'),
+  restartToUpdate: () => ipcRenderer.invoke('updater:restart'),
+  getUpdateState: () => ipcRenderer.invoke('updater:state'),
+  onUpdateStatus: (callback) => {
+    const listener = (_, arg) => callback(arg);
+    ipcRenderer.on('updater:status', listener);
+    return () => ipcRenderer.removeListener('updater:status', listener);
+  },
 });

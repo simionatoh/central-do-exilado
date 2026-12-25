@@ -41,6 +41,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('gear:capture-item', listener);
   },
   gearCaptureFeedback: (linhas) => ipcRenderer.invoke('gear:capture-feedback', linhas),
+  onWeaponDps: (callback) => {
+    const listener = (_, arg) => callback(arg);
+    ipcRenderer.on('weapon:dps-item', listener);
+    return () => ipcRenderer.removeListener('weapon:dps-item', listener);
+  },
+  weaponDpsFeedback: (dados) => ipcRenderer.invoke('weapon:dps-feedback', dados),
   getCurrentLeague: () => ipcRenderer.invoke('leagues:current'),
   setDownloadsWatch: (enabled) => ipcRenderer.invoke('downloads:set-watch', !!enabled),
   onBuildDownload: (callback) => {

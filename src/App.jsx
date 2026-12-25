@@ -18,6 +18,9 @@ import { ITEM_NAMES_PT } from './i18nGameData.mjs';
 import { HEADLINE_CURRENCIES, balanceSeries, readingDiffs, snapshotLeagues, snapshotsForLeague, summarizeAllPeriods, summarizePeriod } from './dashboardLogic.mjs';
 import { tr, translateText, t, getLanguage, setLanguage, LANGUAGE_EVENT } from './i18n.mjs';
 import { CURRENT_LEAGUE, applyLeagueTurnover, countLeagueData, leagueDisplayName, leagueFullDisplayName, leagueOptions, leagueTurnoverPlan, leaguesForCurrent, moveLeagueData, normalizeLeagueName, planLeagueStartup } from './leagues.mjs';
+import { APOIO_DESTINO, APOIO_NOME, apoioDisponivel } from './apoio.mjs';
+import { weaponDpsFromText } from './weaponDps.mjs';
+import apoioQr from './apoio-qr.png';
 
 const fmt = (n) => Number(n || 0).toLocaleString(getLanguage() === 'en' ? 'en-US' : 'pt-BR');
 const fmtDateTime = (ts) => new Date(ts).toLocaleString(getLanguage() === 'en' ? 'en-US' : 'pt-BR');
@@ -674,6 +677,73 @@ function CurrencyHistoryPanel({ currencies, league, onAdd, onDelete }) {
 }
 
 export const DOWNLOADS_WATCH_KEY = 'central_vigiar_downloads';
+
+// Apoio voluntario ao projeto: botaozinho visivel em todas as
+// telas, ao lado da engrenagem de Configuracoes, para a pessoa
+// saber logo de cara onde esta. Clicou, abre um painelzinho com
+// QR code, nome e chave Pix para copiar (Pix direto, sem
+// intermediario). Sem pop-up forcado, sem travar funcao nenhuma:
+// o app continua gratis para todo mundo. Enquanto a chave for
+// placeholder (ver src/apoio.mjs), o painel mostra "em breve".
+export function SupportButton({ destino = APOIO_DESTINO }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const available = apoioDisponivel(destino);
+  const copyKey = async () => {
+    try {
+      await navigator.clipboard.writeText(String(destino).trim());
+      setCopied(true);
+    } catch (e) { /* sem clipboard: a chave continua visivel para copiar na mao */ }
+  };
+  return (
+    <div className="support-wrap">
+      <button
+        type="button"
+        className={`support-btn ${open ? 'active' : ''}`}
+        aria-expanded={open}
+        aria-label={t('Gostou do app? Apoia o projeto', 'Enjoying the app? Support the project')}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+          strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+          <path d="M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6.2a5 5 0 1 1 7.5 6.4Z" />
+        </svg>
+        {t('Apoiar', 'Support')}
+        <span className="build-tree-tool-tip" role="tooltip">{t('Gostou do app? Apoia o projeto', 'Enjoying the app? Support the project')}</span>
+      </button>
+      {open && (
+        <div className="support-panel" role="region" aria-label={t('Apoiar o projeto', 'Support the project')}>
+          <button
+            type="button"
+            className="support-close"
+            aria-label={t('Fechar', 'Close')}
+            onClick={() => setOpen(false)}
+          >×</button>
+          <p>{t('O Central do Exilado é grátis para todo mundo e vai continuar sendo. Se ele te ajuda e você quiser apoiar o SimionatoH a manter o projeto, qualquer valor ajuda — só se quiser, sem pressa e sem vantagem no jogo.', 'Central do Exilado is free for everyone and will stay that way. If it helps you and you would like to support SimionatoH in keeping the project going, any amount helps — only if you want to, no rush and no in-game advantage.')}</p>
+          {!available && (
+            <p className="note">{t('O apoio ainda está sendo preparado — em breve aparece aqui. Obrigado por pensar nisso!', 'Support is still being set up — it will show up here soon. Thanks for thinking of it!')}</p>
+          )}
+          {available && (
+            <div className="support-pix">
+              <img
+                className="support-qr"
+                src={apoioQr}
+                alt={t(`QR code Pix de ${APOIO_NOME}`, `Pix QR code for ${APOIO_NOME}`)}
+                width="220"
+                height="220"
+              />
+              <p className="support-name">{APOIO_NOME}</p>
+              <span>{t('Chave Pix:', 'Pix key:')} <code>{String(destino).trim()}</code></span>
+              <button type="button" className="btn-add" onClick={copyKey}>
+                {copied ? t('Copiado!', 'Copied!') : t('Copiar chave', 'Copy key')}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function SettingsTab({ currencies, league, leagues, setLeague, char, setChar, onClear, stashState, myGear, onMoveLeague, currentLeague }) {
   // Vigiar Downloads: desligado por padrao, so com consentimento.
@@ -1523,6 +1593,54 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeLeague, myGearAll]);
 
+  // Alt+Q no jogo: o Electron manda o texto da arma sob o mouse, o
+  // DPS (geral, fisico e elemental) e calculado aqui e o resultado
+  // formatado volta para o overlay. Item que nao e arma ou sem
+  // dano/ataques por segundo: recado claro do que faltou, sem
+  // inventar numero.
+  useEffect(() => {
+    if (!window.electronAPI.onWeaponDps) return undefined;
+    const fmtDps = (n) => Number(n).toLocaleString(
+      getLanguage() === 'en' ? 'en-US' : 'pt-BR',
+      { maximumFractionDigits: n >= 100 ? 0 : 1 },
+    );
+    const unsub = window.electronAPI.onWeaponDps((texto) => {
+      const r = weaponDpsFromText(texto);
+      let dados;
+      if (!r.ok) {
+        const titulo = r.name ? tr(r.name) : t('Alt+Q — DPS da arma', 'Alt+Q — weapon DPS');
+        const motivo = r.reason === 'missing-aps'
+          ? t('Não achei os ataques por segundo dessa arma, então não dá para calcular o DPS.', 'I could not find this weapon\'s attacks per second, so the DPS cannot be calculated.')
+          : r.reason === 'missing-damage'
+            ? t('Não achei o dano dessa arma no texto do item, então não dá para calcular o DPS.', 'I could not find this weapon\'s damage in the item text, so the DPS cannot be calculated.')
+            : t('Isso não parece uma arma: sem dano e sem ataques por segundo, não há DPS para calcular. Deixe o mouse sobre uma arma e aperte Alt+Q.', 'This does not look like a weapon: with no damage and no attacks per second, there is no DPS to calculate. Hover over a weapon and press Alt+Q.');
+        dados = [titulo, motivo];
+      } else {
+        const linhas = [
+          { rotulo: t('DPS físico', 'Physical DPS'), valor: fmtDps(r.physicalDps) },
+          { rotulo: t('DPS elemental', 'Elemental DPS'), valor: fmtDps(r.elementalDps) },
+        ];
+        if (r.chaosDps > 0) linhas.push({ rotulo: t('DPS de caos', 'Chaos DPS'), valor: fmtDps(r.chaosDps) });
+        const contexto = [
+          t(`${fmtDps(r.aps)} ataques por segundo`, `${fmtDps(r.aps)} attacks per second`),
+          r.crit !== null ? t(`crítico ${fmtDps(r.crit)}%`, `crit ${fmtDps(r.crit)}%`) : null,
+        ].filter(Boolean).join(' · ');
+        dados = {
+          tipo: 'dps',
+          titulo: tr(r.name) + (r.base && r.base !== r.name ? ` · ${tr(r.base)}` : ''),
+          geral: fmtDps(r.totalDps),
+          rotuloGeral: t('DPS geral da arma', 'Total weapon DPS'),
+          linhas,
+          contexto,
+        };
+      }
+      if (window.electronAPI.weaponDpsFeedback) {
+        window.electronAPI.weaponDpsFeedback(dados).catch(() => {});
+      }
+    });
+    return unsub;
+  }, []);
+
   const handleAdd = async () => {
     const entry = {
       id: Date.now().toString() + Math.random().toString(36).slice(2),
@@ -1769,8 +1887,9 @@ export default function App() {
         </div>
         <div className="app-header-side">
           <div className="hotkey-hint">
-            <b>Alt + E</b> {t('preço', 'price')} · <b>F7</b> {t('ler o baú', 'read stash')} · <b>F8</b> {t('salvar peça do equipamento', 'save gear piece')}
+            <b>Alt + E</b> {t('preço', 'price')} · <b>F7</b> {t('ler o baú', 'read stash')} · <b>F8</b> {t('salvar peça do equipamento', 'save gear piece')} · <b>Alt + Q</b> {t('DPS da arma', 'weapon DPS')}
           </div>
+          <SupportButton />
           <button
             type="button"
             className={`build-tree-tool settings-gear ${tab === 'settings' ? 'active' : ''}`}

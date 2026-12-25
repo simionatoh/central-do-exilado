@@ -929,6 +929,53 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
 .settings-move-row select { max-width: 280px; }
 .settings-move-row .btn-add:disabled { opacity: 0.45; cursor: not-allowed; }
 
+/* Apoio voluntario: botaozinho visivel em todas as telas, ao lado
+   da engrenagem, no azul do app e sem cor quente. Clicou, abre um
+   painelzinho embaixo dele com a chave Pix para copiar. */
+.support-wrap { position: relative; flex: none; }
+.support-btn {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  height: 36px; padding: 0 12px; cursor: pointer;
+  background: var(--tooltip-bg); color: var(--text);
+  border: 1px solid var(--surface-3); border-radius: 8px;
+  box-shadow: 0 4px 14px var(--shadow);
+  font: inherit; font-size: 13px; font-weight: bold;
+}
+.support-btn:hover, .support-btn:focus-visible {
+  color: var(--accent-pale-hover); border-color: var(--accent); outline: none;
+}
+.support-btn:focus-visible { box-shadow: 0 0 0 2px rgba(88, 101, 242, 0.55); }
+.support-btn.active {
+  color: var(--on-accent); background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+.support-btn:hover .build-tree-tool-tip,
+.support-btn:focus-visible .build-tree-tool-tip {
+  opacity: 1; visibility: visible; transform: translateY(0);
+}
+.support-panel {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 40;
+  width: min(340px, calc(100vw - 24px)); padding: 14px 16px;
+  background: var(--tooltip-bg); color: var(--muted); line-height: 1.6;
+  border: 1px solid var(--border-soft); border-left: 3px solid var(--accent);
+  border-radius: 8px; box-shadow: 0 8px 24px var(--shadow);
+}
+.support-panel p { margin: 0 0 10px; }
+.support-panel .note { margin-top: 0; }
+.support-close {
+  position: absolute; top: 6px; right: 8px; padding: 2px 6px;
+  background: none; border: none; cursor: pointer;
+  color: var(--muted); font-size: 16px; line-height: 1;
+}
+.support-close:hover, .support-close:focus-visible { color: var(--accent-pale-hover); outline: none; }
+.support-pix { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.support-pix code { color: var(--text); word-break: break-all; }
+.support-qr {
+  display: block; width: 220px; height: 220px; max-width: 100%;
+  background: #fff; border-radius: 8px;
+}
+.support-panel .support-name { margin: 0; color: var(--text); font-weight: bold; }
+
 /* Aviso de virada de liga: uma faixa discreta, uma vez so, com as
    duas escolhas. Sem banner gigante nem cor gritando. */
 .league-turnover-notice {

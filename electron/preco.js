@@ -174,10 +174,24 @@ function mostrar(dados) {
     + '.ch span{background:#222226;border-radius:5px;padding:2px 8px}'
     + '.a{margin-top:8px;background:#22264a;color:#c3c8fb;border-radius:5px;padding:5px 8px;font-size:12px}'
     + '.r{border-top:1px solid #2c2c30;margin-top:8px;padding-top:6px;color:#777;font-size:11px}'
+    + '.dps-row{display:flex;justify-content:space-between;gap:16px;margin-top:6px;color:#c3c8fb}'
+    + '.dps-row b{color:#fff;font-size:15px}'
     + '</style>';
 
   let corpo;
-  if (Array.isArray(dados)) {
+  if (dados && dados.tipo === 'dps') {
+    // Alt+Q: DPS geral em destaque, fisico/elemental (e caos, se
+    // houver) em linhas, APS/critico como contexto discreto. Os
+    // rotulos e numeros ja vem formatados da interface, no idioma
+    // ativo (src/weaponDps.mjs + App.jsx).
+    corpo = '<div class="t" style="color:#aeb6fa">' + escapar(dados.titulo) + '</div>'
+      + '<div class="p">' + escapar(dados.geral) + '</div>'
+      + '<div class="m">' + escapar(dados.rotuloGeral) + '</div>'
+      + dados.linhas.map((l) => '<div class="dps-row"><span>' + escapar(l.rotulo)
+        + '</span><b>' + escapar(l.valor) + '</b></div>').join('')
+      + (dados.contexto ? '<div class="s">' + escapar(dados.contexto) + '</div>' : '')
+      + '<div class="r">' + escapar(t('tire o mouse para fechar', 'move the mouse away to close')) + '</div>';
+  } else if (Array.isArray(dados)) {
     corpo = '<div class="t">' + escapar(dados[0]) + '</div>'
       + dados.slice(1).map((l) => '<div class="s">' + escapar(l) + '</div>').join('');
   } else {
@@ -439,38 +453,65 @@ if (app) {
 // O texto vai para a interface, que interpreta, encaixa no slot da
 // liga ativa e devolve o recado ("Capacete salvo: ...") pelo IPC
 // gear:capture-feedback, mostrado aqui no overlay.
-let capturandoEquipamento = false;
+//
+// Alt+Q: DPS da arma sob o mouse, para saber se a arma nova e melhor
+// que a atual. Mesmo caminho: o texto vai para a interface
+// (weapon:dps-item), que calcula em src/weaponDps.mjs — DPS geral,
+// fisico e elemental — e devolve o resultado formatado pelo IPC
+// weapon:dps-feedback, mostrado aqui no overlay. F8 e Alt+Q dividem
+// a mesma trava de captura para nao disputarem a area de
+// transferencia.
+let capturandoItem = false;
 function registrarCapturaEquipamento(getWindow, ipcMain) {
   if (!app) return;
-  app.whenReady().then(() => {
-    globalShortcut.register('F8', async () => {
-      if (capturandoEquipamento) return;
-      capturandoEquipamento = true;
-      vigiar();
-      try {
-        const texto = await copiar();
-        if (!texto) {
-          mostrar([t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre a peça equipada e aperte F8 de novo', 'Hover the mouse over the equipped piece and press F8 again')]);
-          return;
-        }
-        const win = getWindow && getWindow();
-        if (win && !win.isDestroyed()) {
-          win.webContents.send('gear:capture-item', texto);
-        } else {
-          mostrar([t('Item lido', 'Item read'), t('Abra a aba Meu equipamento para conferir', 'Open the My Gear tab to check')]);
-        }
-      } catch (e) {
-        mostrar([t('Erro ao ler o item', 'Error reading the item'), e.message]);
-      } finally {
-        capturandoEquipamento = false;
+  const capturarEEnviar = (canal, semItem, semJanela) => async () => {
+    if (capturandoItem) return;
+    capturandoItem = true;
+    vigiar();
+    try {
+      const texto = await copiar();
+      if (!texto) {
+        mostrar(semItem);
+        return;
       }
-    });
+      const win = getWindow && getWindow();
+      if (win && !win.isDestroyed()) {
+        win.webContents.send(canal, texto);
+      } else {
+        mostrar(semJanela);
+      }
+    } catch (e) {
+      mostrar([t('Erro ao ler o item', 'Error reading the item'), e.message]);
+    } finally {
+      capturandoItem = false;
+    }
+  };
+  app.whenReady().then(() => {
+    globalShortcut.register('F8', capturarEEnviar(
+      'gear:capture-item',
+      [t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre a peça equipada e aperte F8 de novo', 'Hover the mouse over the equipped piece and press F8 again')],
+      [t('Item lido', 'Item read'), t('Abra a aba Meu equipamento para conferir', 'Open the My Gear tab to check')],
+    ));
+    globalShortcut.register('Alt+Q', capturarEEnviar(
+      'weapon:dps-item',
+      [t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre a arma e aperte Alt+Q de novo', 'Hover the mouse over the weapon and press Alt+Q again')],
+      [t('Item lido', 'Item read'), t('Abra o Central do Exilado para ver o DPS', 'Open Central do Exilado to see the DPS')],
+    ));
   });
   if (ipcMain) {
     ipcMain.handle('gear:capture-feedback', (event, linhas) => {
       const lista = (Array.isArray(linhas) ? linhas : [linhas])
         .filter((l) => typeof l === 'string' && l);
       if (lista.length) mostrar(lista);
+      return { ok: true };
+    });
+    ipcMain.handle('weapon:dps-feedback', (event, dados) => {
+      if (Array.isArray(dados)) {
+        const lista = dados.filter((l) => typeof l === 'string' && l);
+        if (lista.length) mostrar(lista);
+      } else if (dados && dados.tipo === 'dps' && dados.titulo && dados.geral) {
+        mostrar(dados);
+      }
       return { ok: true };
     });
   }

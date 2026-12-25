@@ -2,7 +2,8 @@
 //
 // Caminhos legitimos apenas:
 // - Links de compartilhamento PoB (pobb.in, maxroll.gg/poe2/pob/<id>,
-//   poe.ninja/poe2/pob/<id>) resolvem direto: sao os links que o proprio
+//   poe.ninja/poe2/pob/<id>, poe2db.tw/pob/<id>, pob.codes/b/<id>)
+//   resolvem direto: sao os links que o proprio
 //   Path of Building importa, com rota publica de codigo cru. A busca em
 //   si acontece no processo principal (electron/builds.js, allowlist).
 // - Paginas de guia/planner/personagem (Mobalytics, Maxroll, poe.ninja)
@@ -43,8 +44,8 @@ export const IMPORT_SOURCES = [
     id: 'poeninja',
     label: 'poe.ninja',
     get hint() {
-      return t('Cole o link da página do seu personagem que o app importa ele inteiro, com nome. Link poe.ninja/poe2/pob/… também importa direto.',
-        'Paste the link to your character page and the app imports the whole character, with its name. A poe.ninja/poe2/pob/… link also imports directly.');
+      return t('No Meu equipamento, cole o link da página do seu personagem no passo 1 (o nome vem do próprio endereço) e o código no passo 2. Link poe.ninja/poe2/pob/… importa direto.',
+        'In My Gear, paste your character page link in step 1 (the name comes from the address itself) and the code in step 2. A poe.ninja/poe2/pob/… link imports directly.');
     },
   },
   {
@@ -93,8 +94,8 @@ function guideInstructions(site) {
   return [
     t('Na página do personagem no poe.ninja, copie o código em "Import Code for Path of Building" (botão de copiar ao lado do código; também aparece como "Copy PoB Code").',
       'On the character page on poe.ninja, copy the code under "Import Code for Path of Building" (the copy button next to the code; it may also appear as "Copy PoB Code").'),
-    t('Volte aqui e cole o código neste mesmo campo.',
-      'Come back here and paste the code in this same field.'),
+    t('Volte aqui e cole o código no passo 2.',
+      'Come back here and paste the code in step 2.'),
     t('Clique em Importar.', 'Click Import.'),
   ];
 }
@@ -117,7 +118,7 @@ function parseUrlLoose(text) {
   // Link colado junto de outro texto (ex.: copiado com legenda):
   // pesca a URL de dentro em vez de tratar tudo como codigo.
   if (/\s/.test(trimmed)) {
-    const found = trimmed.match(/(?:https?:\/\/)?(?:www\.)?(?:poe\.ninja|poe2\.ninja|pobb\.in|maxroll\.gg|mobalytics\.gg)\/\S+/i);
+    const found = trimmed.match(/(?:https?:\/\/)?(?:www\.)?(?:poe\.ninja|poe2\.ninja|pobb\.in|maxroll\.gg|mobalytics\.gg|poe2db\.tw|pob\.codes)\/\S+/i);
     if (!found) return null;
     trimmed = found[0].replace(/[),.;]+$/, '');
   }
@@ -147,6 +148,32 @@ export function normalizeAccountName(raw) {
   return dashed ? `${dashed[1]}#${dashed[2]}` : account;
 }
 
+// Slug de liga do endereco (ex.: "conquerors-of-wraeclast") vira o
+// nome por extenso que o app ja conhece ("Conquerors of Wraeclast").
+// Slug desconhecido devolve null: a tela mostra so o nome, sem inventar.
+export function leagueNameFromSlug(slug) {
+  const clean = String(slug || '').trim().toLowerCase();
+  if (!clean) return null;
+  const words = clean.replace(/[-_]+/g, ' ').split(' ').filter(Boolean);
+  if (!words.length) return null;
+  return words.map((w, i) => (i > 0 && ['of', 'the', 'and'].includes(w)
+    ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
+
+// Passo 1 da importacao em etapas do Meu equipamento: le nome e liga
+// do proprio endereco do link do personagem no poe.ninja, sem buscar
+// a pagina. Devolve { characterName, accountName, characterLeague }
+// ou null quando o texto nao e um link de personagem.
+export function parseCharacterLink(text) {
+  const detected = detectImportSource(text);
+  if (detected.site !== 'poeninja' || !detected.characterName) return null;
+  return {
+    characterName: detected.characterName,
+    accountName: detected.accountName || null,
+    characterLeague: detected.characterLeague || null,
+  };
+}
+
 // Detecta o que foi colado. Retorna um de:
 // { kind: 'empty' }
 // { kind: 'code' } | { kind: 'xml' }
@@ -171,6 +198,20 @@ export function detectImportSource(text) {
   if (host === 'pobb.in') {
     if (segments.length && segments.every((s) => ID_SEGMENT.test(s))) {
       return { kind: 'link', site: 'pobb', label: 'pobb.in', url: cleanUrl, direct: true };
+    }
+    return { kind: 'unsupported', url: cleanUrl };
+  }
+
+  if (host === 'poe2db.tw') {
+    if (segments[0] === 'pob' && segments[1] && ID_SEGMENT.test(segments[1])) {
+      return { kind: 'link', site: 'poe2db', label: 'poe2db', url: cleanUrl, direct: true };
+    }
+    return { kind: 'unsupported', url: cleanUrl };
+  }
+
+  if (host === 'pob.codes') {
+    if (segments[0] === 'b' && segments[1] && ID_SEGMENT.test(segments[1])) {
+      return { kind: 'link', site: 'pobcodes', label: 'pob.codes', url: cleanUrl, direct: true };
     }
     return { kind: 'unsupported', url: cleanUrl };
   }
@@ -203,6 +244,7 @@ export function detectImportSource(text) {
     const charIndex = segments.indexOf('character');
     let characterName = null;
     let accountName = null;
+    let characterLeague = null;
     if (charIndex >= 0) {
       const buildsForm = segments.slice(0, charIndex).includes('builds')
         && !segments.slice(0, charIndex).includes('profile');
@@ -227,11 +269,20 @@ export function detectImportSource(text) {
         rawAccount = `${rawAccount}#${segments[accountIndex + 1]}`;
       }
       accountName = normalizeAccountName(decode(rawAccount));
+      // Liga tambem esta no endereco: builds/<liga>/character/... ou
+      // profile/<conta>/<liga>/character/... Leitura local do texto
+      // colado, sem buscar a pagina.
+      const buildsIndex = segments.indexOf('builds');
+      const rawLeague = buildsForm
+        ? (buildsIndex >= 0 ? segments[buildsIndex + 1] : null)
+        : (profileIndex >= 0 && charIndex > profileIndex + 2
+          ? segments[profileIndex + 2] : null);
+      characterLeague = leagueNameFromSlug(decode(rawLeague));
     }
     return withInstructions({
       kind: 'link', site: 'poeninja', label: 'poe.ninja', url: cleanUrl,
       direct: false,
-      characterName, accountName,
+      characterName, accountName, characterLeague,
     }, 'poeninja');
   }
 
@@ -263,11 +314,13 @@ export function unsupportedLinkMessage() {
   return t(
     'Esse link eu não reconheço. Aceito código do Path of Building, '
       + 'links do pobb.in, do Maxroll (maxroll.gg/poe2/pob/…), do poe.ninja '
-      + '(poe.ninja/poe2/pob/…), links de guia do Mobalytics, Maxroll e poe.ninja '
+      + '(poe.ninja/poe2/pob/…), do poe2db (poe2db.tw/pob/…) e do pob.codes '
+      + '(pob.codes/b/…), links de guia do Mobalytics, Maxroll e poe.ninja '
       + 'e o arquivo baixado do guia (.build ou .zip, pelo botão “Importar arquivo baixado”).',
     'I do not recognize that link. I accept a Path of Building code, '
       + 'links from pobb.in, Maxroll (maxroll.gg/poe2/pob/…), poe.ninja '
-      + '(poe.ninja/poe2/pob/…), guide links from Mobalytics, Maxroll and poe.ninja, '
+      + '(poe.ninja/poe2/pob/…), poe2db (poe2db.tw/pob/…) and pob.codes '
+      + '(pob.codes/b/…), guide links from Mobalytics, Maxroll and poe.ninja, '
       + 'and the file downloaded from the guide (.build or .zip, via the “Import downloaded file” button).',
   );
 }

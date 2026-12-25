@@ -751,9 +751,9 @@ test('linha de resistencia nao quebra o valor para a linha de baixo', () => {
   // Uma colagem so: colar o link do personagem importa tudo com
   // nome, sem segundo gesto e sem botao de digitar nome.
   const tab = fs.readFileSync(path.join(root, 'src/MyGearTab.jsx'), 'utf-8');
-  assert.match(tab, /Cole o link do seu personagem no poe\.ninja e pronto/);
-  assert.match(tab, /fetchCharacter\(detected\.accountName, detected\.characterName\)/);
-  assert.doesNotMatch(tab, /Agora cole o código dele aqui/);
+  assert.match(tab, /etapa 1 de 2/);
+  assert.match(tab, /Salvar e continuar/);
+  assert.doesNotMatch(tab, /fetchCharacter/);
   assert.doesNotMatch(tab, /Informar nome|Editar nome/);
 });
 
@@ -798,7 +798,7 @@ test('colar o link depois do codigo aplica o nome sem reimportar', () => {
   assert.equal(setGearCharacterName(state, 'Standard', '  '), state);
   // Uma colagem so: link do personagem importa tudo com nome.
   const tab = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'MyGearTab.jsx'), 'utf8');
-  assert.match(tab, /isCharacterLink/);
+  assert.match(tab, /parseCharacterLink/);
   assert.match(tab, /importFromText/);
   assert.match(tab, /e\.key === 'Enter'/);
   assert.doesNotMatch(tab, /cole primeiro o link/);

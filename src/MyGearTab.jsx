@@ -15,10 +15,9 @@ import { leagueDisplayName } from './leagues.mjs';
 import { tr, t, getLanguage, translateText, TRANSLATION_NOTE, TRANSLATION_SOURCES } from './i18n.mjs';
 import { ITEM_NAMES_PT } from './i18nGameData.mjs';
 import {
-  clearPendingCharacterName, detectImportSource, pendingCharacterName,
-  rememberPendingCharacterName, unsupportedLinkMessage,
+  clearPendingCharacterName, detectImportSource, parseCharacterLink,
+  pendingCharacterName, rememberPendingCharacterName, unsupportedLinkMessage,
 } from './importSources.mjs';
-import { buildFromGggCharacter } from './characterImport.mjs';
 import { activeBuildGearSession, myGearTabSession } from './sessionReset.mjs';
 
 // Aba "Meu equipamento": as pecas do proprio personagem, importadas
@@ -267,6 +266,16 @@ export default function MyGearTab({
   // personagem. So entra na tela importando aqui e agora.
   const [compareBuilds, setCompareBuilds] = useState(session.compareBuilds || {});
   const [pobGuide, setPobGuide] = useState(null);
+  // Importacao em etapas: passo 1 = link do personagem no poe.ninja
+  // (nome e liga lidos do proprio endereco, sem buscar a pagina);
+  // passo 2 = codigo/link do PoB, liberado depois do passo 1 ou
+  // pelo atalho discreto de importar so o codigo, sem nome.
+  const [charLinkText, setCharLinkText] = useState('');
+  const [charLink, setCharLink] = useState(null);
+  const [charLinkError, setCharLinkError] = useState('');
+  const [skipStep1, setSkipStep1] = useState(false);
+  const [importStep, setImportStep] = useState(1);
+  const step2Enabled = importStep === 2;
   const [compareOpen, setCompareOpen] = useState(!!session.compareOpen);
   const [compareText, setCompareText] = useState(session.compareText || '');
   const [compareBusy, setCompareBusy] = useState(false);
@@ -386,7 +395,7 @@ export default function MyGearTab({
     const text = event.clipboardData?.getData('text') || '';
     if (!text.trim()) return;
     event.preventDefault();
-    if (isCharacterLink(text.trim())) { setPasteError(''); importFromText(text.trim()); return; }
+    if (parseCharacterLink(text.trim())) { setPasteError(''); applyCharLink(text.trim()); return; }
     const parsed = parseGameItemText(text,
       catalog?.items ? [...Object.keys(catalog.items), ...Object.values(ITEM_NAMES_PT)] : []);
     if (!parsed.ok) { setPasteError(parsed.errorI18n || parsed.error); return; }
@@ -434,16 +443,6 @@ export default function MyGearTab({
     return { build, detected };
   };
 
-  // Link da pagina do personagem no poe.ninja: conta e nome estao
-  // no link, entao UMA colagem importa o personagem inteiro direto
-  // da fonte oficial da GGG, ja com nome. Nada de colar link e
-  // depois codigo -- esse fluxo foi rejeitado por ser horrivel.
-  const isCharacterLink = (text) => {
-    const detected = detectImportSource(text);
-    return detected.site === 'poeninja' && detected.characterName
-      && detected.accountName ? detected : null;
-  };
-
   const applyImportedBuild = (build, characterName) => {
     if (progress.filled > 0 && !window.confirm(t(
       `Substituir o equipamento atual da liga ${leagueDisplayName(league)} pelo desse personagem? O de outras ligas fica.`,
@@ -461,72 +460,65 @@ export default function MyGearTab({
       campaignResistances: build.campaignResistances || null,
       playerResistances: build.playerResistances || null,
     }));
-    clearPendingCharacterName();
-    setPobText('');
+    // Importou: as etapas recomecam limpas para o proximo personagem.
+    resetImportSteps();
     return true;
   };
 
-  const importCharacterLink = async (detected) => {
-    const api = typeof window !== 'undefined' ? window.electronAPI : null;
-    if (!api || typeof api.fetchCharacter !== 'function') {
-      throw i18nError('Buscar o personagem pelo link só funciona dentro do app. Cole o código do Path of Building.', 'Fetching the character by link only works inside the app. Paste the Path of Building code.');
+  // Passo 1: link da pagina do personagem no poe.ninja. Nome e liga
+  // vem do proprio endereco (ultimo segmento depois da barra), sem
+  // buscar a pagina. Valido, libera o passo 2; invalido, explica o
+  // que colar, sem culpar perfil de ninguem.
+  const applyCharLink = (rawText) => {
+    const text = String(rawText || '').trim();
+    setCharLinkText(text);
+    if (!text) { setCharLink(null); setCharLinkError(''); return null; }
+    const parsed = parseCharacterLink(text);
+    if (!parsed) {
+      setCharLink(null);
+      setCharLinkError({
+        pt: 'Esse não é o link da página de um personagem no poe.ninja. Abra seu personagem lá, copie o endereço da página (ele termina com /character/NomeDoPersonagem) e cole aqui.',
+        en: 'That is not a character page link from poe.ninja. Open your character there, copy the page address (it ends with /character/CharacterName) and paste it here.',
+      });
+      return null;
     }
-    // O nome ja veio no link: fica guardado na sessao mesmo se a
-    // busca for recusada, para o codigo colado na reserva entrar
-    // ja com o nome no titulo, sem a pessoa digitar nada.
-    rememberPendingCharacterName(detected);
-    setPobNotice({ pt: `Buscando ${detected.characterName}…`, en: `Fetching ${detected.characterName}…` });
-    const res = await api.fetchCharacter(detected.accountName, detected.characterName);
-    if (!res || res.error) {
-      // Erro vindo do app (res.error) exibe como veio; o complemento
-      // sobre o nome guardado vai nos dois idiomas.
-      const suffix = {
-        pt: ` O nome ${detected.characterName} já ficou guardado: colando o código aqui, ele entra com o nome.`,
-        en: ` The name ${detected.characterName} is already saved: paste the code here and it comes in with the name.`,
-      };
-      throw (res && res.error)
-        ? Object.assign(new Error(res.error + t(suffix.pt, suffix.en)),
-          { i18n: { pt: res.error + suffix.pt, en: res.error + suffix.en } })
-        : i18nError('Não consegui buscar esse personagem. Cole aqui o código do Path of Building, que também importa.' + suffix.pt,
-          'I could not fetch that character. Paste the Path of Building code here, which also imports.' + suffix.en);
-    }
-    const build = buildFromGggCharacter(res.items, res.passives);
-    if (!build.items.length) {
-      throw i18nError('Esse personagem veio sem itens equipados. Confira se é o personagem certo, ou cole aqui o código do Path of Building.', 'That character came with no equipped items. Check that it is the right character, or paste the Path of Building code here.');
-    }
-    const applied = applyImportedBuild(build, detected.characterName);
-    setPobNotice(applied && build.league && build.league !== league
-      ? {
-        pt: `${detected.characterName} é da liga ${build.league}; as peças entraram aqui em ${leagueDisplayName(league)}.`,
-        en: `${detected.characterName} is in the ${build.league} league; the pieces came in here in ${leagueDisplayName(league)}.`,
-      }
-      : '');
+    setCharLinkError('');
+    setCharLink(parsed);
+    setSkipStep1(false);
+    rememberPendingCharacterName(parsed);
+    return parsed;
   };
 
-  // Uma colagem so: link do personagem importa tudo com nome;
-  // codigo/link de compartilhamento do PoB importa como alternativa.
+  const resetImportSteps = () => {
+    setCharLinkText('');
+    setCharLink(null);
+    setCharLinkError('');
+    setSkipStep1(false);
+    setImportStep(1);
+    setPobText('');
+    setPobError('');
+    setPobGuide(null);
+    clearPendingCharacterName();
+  };
+
+  // Passo 2: codigo/link do PoB. O nome do passo 1 entra no titulo;
+  // sem passo 1 (atalho de so o codigo), o titulo cai para
+  // classe/ascendencia da build.
   const importFromText = async (rawText) => {
     const text = String(rawText || '').trim();
-    if (!text || pobBusy) return;
+    if (!text || pobBusy || !step2Enabled) return;
     setPobBusy(true);
     setPobError('');
     setPobGuide(null);
     try {
-      const characterLink = isCharacterLink(text);
-      if (characterLink) {
-        await importCharacterLink(characterLink);
-        return;
-      }
-      const preDetected = detectImportSource(text);
-      const linkName = rememberPendingCharacterName(preDetected);
       const { build, detected } = await decodeImport(text);
       applyImportedBuild(build,
-        build.characterName || detected?.characterName
-        || linkName || pendingCharacterName() || null);
+        charLink?.characterName || build.characterName
+        || detected?.characterName || pendingCharacterName() || null);
       setPobNotice('');
     } catch (e) {
       setPobNotice('');
-      setPobError(e.i18n || e.message || { pt: 'Não consegui importar. Confira o link ou o código e tente de novo.', en: 'I could not import it. Check the link or code and try again.' });
+      setPobError(e.i18n || e.message || { pt: 'Não consegui importar. Confira o código ou o link e tente de novo.', en: 'I could not import it. Check the code or link and try again.' });
       setPobGuide(e.instructions?.length ? e.instructions : null);
     } finally {
       setPobBusy(false);
@@ -629,47 +621,123 @@ export default function MyGearTab({
           value=""
         />
         {pasteError && <p className="mygear-error">{msgText(pasteError)}</p>}
-        <p className="note">
-          {t('Cole o link do seu personagem no poe.ninja e pronto: o equipamento inteiro entra de uma vez, já com o nome dele. Se preferir, o código do Path of Building também serve, no mesmo campo:',
-            'Paste your character link from poe.ninja and done: the whole gear comes in at once, already with its name. If you prefer, the Path of Building code also works, in the same field:')}
-        </p>
-        <div className="mygear-pob-row">
-          <input
-            type="text"
-            className="mygear-pob-input"
-            placeholder={t('Link do personagem no poe.ninja (ou código do Path of Building)', 'Character link from poe.ninja (or Path of Building code)')}
-            aria-label={t('Link do personagem ou código do meu equipamento', 'Character link or my gear code')}
-            value={pobText}
-            onChange={(e) => setPobText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { e.preventDefault(); importPob(); }
-            }}
-            onPaste={(e) => {
-              const text = e.clipboardData?.getData('text') || '';
-              if (!text.trim()) return;
-              e.preventDefault();
-              // Colou o link do personagem: importa na hora, uma
-              // colagem so. Codigo/link de build preenche o campo e
-              // o botao confirma, como antes.
-              if (isCharacterLink(text.trim())) {
-                setPobText(text.trim());
-                importFromText(text.trim());
-                return;
-              }
-              setPobText(text.trim());
-            }}
-          />
-          <button type="button" className="build-btn" disabled={pobBusy || !pobText.trim()} onClick={importPob}>
-            {pobBusy ? t('Importando…', 'Importing…') : t('Importar como meu equipamento', 'Import as my gear')}
-          </button>
+        <div className="mygear-import-steps">
+          <p className="note mygear-step-indicator" aria-live="polite">
+            {importStep === 1
+              ? t('Importar personagem · etapa 1 de 2', 'Import character · step 1 of 2')
+              : t('Importar personagem · etapa 2 de 2', 'Import character · step 2 of 2')}
+          </p>
+          {importStep === 1 ? (
+            <div className="mygear-import-step">
+              <span className="mygear-step-number" aria-hidden="true">1</span>
+              <div className="mygear-step-body">
+                <p className="mygear-step-title">
+                  {t('Cole o link do seu personagem no poe.ninja', 'Paste your character link from poe.ninja')}
+                </p>
+                <p className="note mygear-step-note">
+                  {t('O nome e a liga vêm do próprio endereço do link — o app não abre a página.',
+                    'The name and league come from the link address itself — the app does not open the page.')}
+                </p>
+                <div className="mygear-pob-row">
+                  <input
+                    type="text"
+                    className="mygear-pob-input"
+                    placeholder={t('Link da página do personagem (poe.ninja/…/character/Nome)', 'Character page link (poe.ninja/…/character/Name)')}
+                    aria-label={t('Etapa 1: link do personagem no poe.ninja', 'Step 1: character link from poe.ninja')}
+                    value={charLinkText}
+                    onChange={(e) => applyCharLink(e.target.value)}
+                    onPaste={(e) => {
+                      const text = e.clipboardData?.getData('text') || '';
+                      if (!text.trim()) return;
+                      e.preventDefault();
+                      applyCharLink(text.trim());
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && charLink) { e.preventDefault(); setImportStep(2); }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="build-btn"
+                    disabled={!charLink}
+                    onClick={() => setImportStep(2)}
+                  >
+                    {t('Salvar e continuar', 'Save and continue')}
+                  </button>
+                </div>
+                {charLink && (
+                  <p className="note mygear-pob-notice" role="status">
+                    {t(`Personagem: ${charLink.characterName}`, `Character: ${charLink.characterName}`)}
+                    {charLink.characterLeague ? ` · ${leagueDisplayName(charLink.characterLeague)}` : ''}
+                  </p>
+                )}
+                {charLinkError && <p className="mygear-error">{msgText(charLinkError)}</p>}
+                <p className="note mygear-step-note">
+                  <button
+                    type="button"
+                    className="mygear-step-link"
+                    onClick={() => { setSkipStep1(true); setCharLinkError(''); setImportStep(2); }}
+                  >
+                    {t('Não tenho o link, importar só o código', "I don't have the link, import only the code")}
+                  </button>
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="mygear-import-step">
+              <span className="mygear-step-number" aria-hidden="true">2</span>
+              <div className="mygear-step-body">
+                <p className="mygear-step-title">
+                  {charLink
+                    ? t(`Agora o código de ${charLink.characterName}`, `Now the code for ${charLink.characterName}`)
+                    : t('Cole o código do Path of Building', 'Paste the Path of Building code')}
+                </p>
+                <p className="note mygear-step-note">
+                  {t('Na página do seu personagem no poe.ninja, procure o campo “Import Code for Path of Building”, copie o código dele e cole aqui. Link do pobb.in, Maxroll, poe.ninja, poe2db ou pob.codes também serve.',
+                    'On your character page on poe.ninja, look for the “Import Code for Path of Building” field, copy its code and paste it here. A pobb.in, Maxroll, poe.ninja, poe2db or pob.codes link also works.')}
+                </p>
+                <div className="mygear-pob-row">
+                  <input
+                    type="text"
+                    className="mygear-pob-input"
+                    placeholder={t('Código do Path of Building (ou link pobb.in, Maxroll, poe2db, pob.codes)', 'Path of Building code (or pobb.in, Maxroll, poe2db, pob.codes link)')}
+                    aria-label={t('Etapa 2: código ou link do meu equipamento', 'Step 2: my gear code or link')}
+                    value={pobText}
+                    onChange={(e) => setPobText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') { e.preventDefault(); importPob(); }
+                    }}
+                    onPaste={(e) => {
+                      const text = e.clipboardData?.getData('text') || '';
+                      if (!text.trim()) return;
+                      e.preventDefault();
+                      setPobText(text.trim());
+                    }}
+                  />
+                  <button type="button" className="build-btn" disabled={pobBusy || !pobText.trim()} onClick={importPob}>
+                    {pobBusy ? t('Importando…', 'Importing…') : t('Importar como meu equipamento', 'Import as my gear')}
+                  </button>
+                </div>
+                {pobNotice && <p className="note mygear-pob-notice">{msgText(pobNotice)}</p>}
+                {pobError && <p className="mygear-error">{msgText(pobError)}</p>}
+                {pobGuide && (
+                  <ol className="mygear-steps">
+                    {pobGuide.map((step, i) => <li key={i}>{step}</li>)}
+                  </ol>
+                )}
+                <p className="note mygear-step-note">
+                  <button
+                    type="button"
+                    className="mygear-step-link"
+                    onClick={() => { setImportStep(1); setSkipStep1(false); }}
+                  >
+                    {t('Voltar ao passo 1', 'Back to step 1')}
+                  </button>
+                </p>
+              </div>
+            </div>
+          )}
         </div>
-        {pobNotice && <p className="note mygear-pob-notice">{msgText(pobNotice)}</p>}
-        {pobError && <p className="mygear-error">{msgText(pobError)}</p>}
-        {pobGuide && (
-          <ol className="mygear-steps">
-            {pobGuide.map((step, i) => <li key={i}>{step}</li>)}
-          </ol>
-        )}
       </section>
 
       <section className="build-card">
@@ -800,7 +868,7 @@ export default function MyGearTab({
               <input
                 type="text"
                 className="mygear-pob-input"
-                placeholder={t('Código do Path of Building ou link (pobb.in, Maxroll, poe.ninja)', 'Path of Building code or link (pobb.in, Maxroll, poe.ninja)')}
+                placeholder={t('Código do Path of Building ou link (pobb.in, Maxroll, poe.ninja, poe2db, pob.codes)', 'Path of Building code or link (pobb.in, Maxroll, poe.ninja, poe2db, pob.codes)')}
                 aria-label={t('Código ou link da build de comparação', 'Comparison build code or link')}
                 value={compareText}
                 onChange={(e) => setCompareText(e.target.value)}

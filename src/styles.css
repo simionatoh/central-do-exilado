@@ -1075,3 +1075,24 @@ select, input, .tab-btn, .hotkey-hint {
 .mygear-modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .mygear-owner { margin-top: -4px; }
 
+
+/* Importacao em etapas do Meu equipamento: passo 1 link do
+   personagem, passo 2 codigo. Numero em circulo azul, passo
+   desabilitado apagado ate o anterior valer. */
+.mygear-import-steps { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+.mygear-import-step { display: flex; gap: 10px; align-items: flex-start; }
+.mygear-step-number {
+  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent, #fff);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; margin-top: 1px;
+}
+.mygear-step-body { flex: 1 1 auto; min-width: 0; }
+.mygear-step-title { margin: 2px 0 0; font-weight: 600; }
+.mygear-step-note { margin-top: 4px; }
+.mygear-step-indicator { margin: 0; font-size: 12px; }
+.mygear-step-disabled { opacity: 0.55; }
+.mygear-step-link {
+  background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--accent-pale-hover); font: inherit; text-decoration: underline;
+}

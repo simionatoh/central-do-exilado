@@ -128,15 +128,11 @@ test('item desconhecido nao some e mochila fica fora', () => {
   assert.equal(empty.characterName, null);
 });
 
-test('tela apresenta uma colagem so, sem fluxo link + codigo', () => {
+test('tela importa em etapas: link salva, campo some, codigo entra com nome', () => {
   const tab = fs.readFileSync(path.join(here, '..', 'src', 'MyGearTab.jsx'), 'utf8');
-  assert.match(tab, /Cole o link do seu personagem no poe\.ninja e pronto/);
-  assert.match(tab, /fetchCharacter/);
-  // Nome do link fica guardado mesmo se a busca for recusada.
-  assert.match(tab, /rememberPendingCharacterName\(detected\)/);
-  assert.match(tab, /já ficou guardado: colando o código aqui, ele entra com o nome/);
-  assert.match(tab, /isCharacterLink\(text\.trim\(\)\)/);
-  assert.doesNotMatch(tab, /cole primeiro o link/);
-  assert.doesNotMatch(tab, /sem importar de novo/);
-  assert.doesNotMatch(tab, /reconhece o nome dele e preenche sozinho quando o código entrar/);
+  assert.match(tab, /etapa 1 de 2/);
+  assert.match(tab, /Salvar e continuar/);
+  assert.match(tab, /Import Code for Path of Building/);
+  assert.match(tab, /parseCharacterLink/);
+  assert.doesNotMatch(tab, /fetchCharacter/);
 });

@@ -320,6 +320,14 @@ function shareLinkRawUrls(rawUrl) {
   if (host === 'poe2.ninja' && segments[0] === 'pob' && idOk(segments[1])) {
     return { label: 'poe.ninja', hosts: ['poe.ninja', 'poe2.ninja'], urls: [`https://poe.ninja/poe2/pob/raw/${segments[1]}`] };
   }
+  // poe2db e pob.codes: pastebins oficiais do PoB2, raw publico
+  // documentado (poe2db.tw/pob/<id>/raw, api.pob.codes/<id>/raw).
+  if (host === 'poe2db.tw' && segments[0] === 'pob' && idOk(segments[1])) {
+    return { label: 'poe2db', hosts: ['poe2db.tw'], urls: [`https://poe2db.tw/pob/${segments[1]}/raw`] };
+  }
+  if (host === 'pob.codes' && segments[0] === 'b' && idOk(segments[1])) {
+    return { label: 'pob.codes', hosts: ['api.pob.codes', 'pob.codes'], urls: [`https://api.pob.codes/${segments[1]}/raw`] };
+  }
   return null;
 }
 
@@ -332,10 +340,12 @@ async function fetchPobLink(rawUrl) {
     return {
       error: t(
         'Link inválido: cole um link do pobb.in, do Maxroll '
-          + '(maxroll.gg/poe2/pob/…), do poe.ninja (poe.ninja/poe2/pob/…) '
+          + '(maxroll.gg/poe2/pob/…), do poe.ninja (poe.ninja/poe2/pob/…), '
+          + 'do poe2db (poe2db.tw/pob/…), do pob.codes (pob.codes/b/…) '
           + 'ou o código do Path of Building.',
         'Invalid link: paste a pobb.in link, a Maxroll link '
-          + '(maxroll.gg/poe2/pob/…), a poe.ninja link (poe.ninja/poe2/pob/…) '
+          + '(maxroll.gg/poe2/pob/…), a poe.ninja link (poe.ninja/poe2/pob/…), '
+          + 'a poe2db link (poe2db.tw/pob/…), a pob.codes link (pob.codes/b/…) '
           + 'or the Path of Building code.',
       ),
     };

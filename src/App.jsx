@@ -711,13 +711,28 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
       } else if (result && result.status === 'dev') {
         setUpdateMessage(t('A atualização automática funciona no app instalado.', 'Automatic updates work in the installed app.'));
       } else if (result && result.status === 'error') {
-        setUpdateMessage(t('Não deu para procurar agora. Confira sua conexão e tente de novo.', 'Could not check right now. Check your connection and try again.'));
+        // Mensagem pela causa real: nada de culpar a conexão quando
+        // o problema é outro (foi o que aconteceu na beta.4/5).
+        if (result.errorKind === 'network') {
+          setUpdateMessage(t('Não deu para falar com o GitHub agora — parece a conexão. Tenta de novo em instantes.',
+            'Could not reach GitHub right now — it looks like the connection. Try again in a moment.'));
+        } else if (result.errorKind === 'no-release') {
+          setUpdateMessage(t('Não encontrei uma versão nova publicada no GitHub agora. Se acabou de sair uma, espera um minutinho e tenta de novo.',
+            'I could not find a new version published on GitHub right now. If one just came out, wait a minute and try again.'));
+        } else if (result.errorKind === 'github') {
+          setUpdateMessage(t(`O GitHub respondeu com erro (${result.errorDetail || '?'}). Tenta de novo em instantes.`,
+            `GitHub answered with an error (${result.errorDetail || '?'}). Try again in a moment.`));
+        } else {
+          setUpdateMessage(t('Não deu para procurar agora (erro inesperado' + (result.errorDetail ? `: ${result.errorDetail}` : '') + '). Tenta de novo; se continuar, avisa o SimionatoH.',
+            'Could not check right now (unexpected error' + (result.errorDetail ? `: ${result.errorDetail}` : '') + '). Try again; if it keeps happening, let SimionatoH know.'));
+        }
       } else {
         setUpdateMessage(t('Você já está na versão mais nova', 'You are already on the newest version')
           + (result && result.currentVersion ? ` (${result.currentVersion})` : '') + '.');
       }
     } catch (e) {
-      setUpdateMessage(t('Não deu para procurar agora. Confira sua conexão e tente de novo.', 'Could not check right now. Check your connection and try again.'));
+      setUpdateMessage(t('Não deu para procurar agora (erro inesperado). Tenta de novo; se continuar, avisa o SimionatoH.',
+        'Could not check right now (unexpected error). Try again; if it keeps happening, let SimionatoH know.'));
     } finally {
       setCheckingUpdate(false);
     }

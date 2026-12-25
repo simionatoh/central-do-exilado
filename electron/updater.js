@@ -14,11 +14,50 @@
 // - As versoes do beta sao pre-releases no GitHub, entao
 //   allowPrerelease precisa ficar ligado, senao o app nunca enxerga
 //   uma beta nova.
+// - NUNCA definir autoUpdater.channel. Com channel = 'latest' e
+//   allowPrerelease, o GitHubProvider do electron-updater procura
+//   release do canal 'latest', nao acha nenhuma beta na lista e
+//   lanca ERR_UPDATER_NO_PUBLISHED_VERSIONS — foi o bug da
+//   beta.4/beta.5 (a busca manual dizia "confira sua conexao" com
+//   a Release publicada e certinha). Sem channel, ele usa o canal
+//   da propria versao (beta), tenta beta.yml e cai para o
+//   latest.yml publicado, que e o comportamento que funcionou
+//   na beta.2 -> beta.3 -> beta.4.
+
+// Classifica o erro real para a tela dizer a causa de verdade, em
+// vez de culpar a conexao sempre. Retorna { errorKind, errorDetail }.
+function classifyUpdateError(err) {
+  const code = err && err.code ? String(err.code) : '';
+  const message = err && err.message ? String(err.message) : '';
+  const statusCode = err && typeof err.statusCode === 'number' ? err.statusCode : null;
+  if ([
+    'ERR_UPDATER_NO_PUBLISHED_VERSIONS',
+    'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND',
+    'ERR_UPDATER_LATEST_VERSION_NOT_FOUND',
+    'ERR_UPDATER_INVALID_RELEASE_FEED',
+  ].includes(code)) {
+    return { errorKind: 'no-release', errorDetail: code };
+  }
+  if ([
+    'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'ECONNRESET',
+    'ECONNREFUSED', 'ERR_INTERNET_DISCONNECTED', 'ERR_NETWORK_CHANGED',
+    'ERR_NAME_NOT_RESOLVED', 'ERR_CONNECTION_TIMED_OUT',
+  ].includes(code) || /net::|getaddrinfo|socket hang up/i.test(message)) {
+    return { errorKind: 'network', errorDetail: code || null };
+  }
+  if (statusCode) {
+    return { errorKind: 'github', errorDetail: String(statusCode) };
+  }
+  return { errorKind: 'unknown', errorDetail: code || null };
+}
 
 function createUpdaterController({ autoUpdater, isPackaged, send, currentVersion }) {
   let manualCheck = false;
   let checking = false;
-  let state = { status: 'idle', version: null, percent: null, currentVersion };
+  let state = {
+    status: 'idle', version: null, percent: null, currentVersion,
+    errorKind: null, errorDetail: null,
+  };
 
   const emit = (next) => {
     state = { ...state, ...next, currentVersion };
@@ -31,17 +70,21 @@ function createUpdaterController({ autoUpdater, isPackaged, send, currentVersion
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
     autoUpdater.allowPrerelease = true;
-    // Canal fixo 'latest': sem isso, versao beta procura beta.yml
-    // (que nao publicamos) em vez do latest.yml da Release.
-    try { autoUpdater.channel = 'latest'; } catch (e) { /* canal ja definido */ }
+    // channel fica SEM definir de proposito (ver comentario no topo).
 
     autoUpdater.on('update-available', (info) => {
       checking = false;
-      emit({ status: 'available', version: (info && info.version) || null, percent: null });
+      emit({
+        status: 'available', version: (info && info.version) || null, percent: null,
+        errorKind: null, errorDetail: null,
+      });
     });
     autoUpdater.on('update-not-available', () => {
       checking = false;
-      emit({ status: 'uptodate', version: null, percent: null });
+      emit({
+        status: 'uptodate', version: null, percent: null,
+        errorKind: null, errorDetail: null,
+      });
     });
     autoUpdater.on('download-progress', (progress) => {
       const percent = progress && typeof progress.percent === 'number'
@@ -56,12 +99,13 @@ function createUpdaterController({ autoUpdater, isPackaged, send, currentVersion
         percent: 100,
       });
     });
-    autoUpdater.on('error', () => {
+    autoUpdater.on('error', (err) => {
       checking = false;
       // Erro na verificacao automatica da abertura (sem internet, sem
       // release ainda): silencio. So quem clicou em "Procurar
-      // atualizacao" recebe a resposta discreta na tela.
-      if (manualCheck) emit({ status: 'error', percent: null });
+      // atualizacao" recebe a resposta discreta na tela — com a
+      // causa real classificada, sem culpar a conexao a toa.
+      if (manualCheck) emit({ status: 'error', percent: null, ...classifyUpdateError(err) });
       manualCheck = false;
     });
   }
@@ -86,14 +130,14 @@ function createUpdaterController({ autoUpdater, isPackaged, send, currentVersion
       // se por algum motivo ele nao veio, responde pelo retorno.
       if (state.status === 'idle' || state.status === 'uptodate' || state.status === 'error') {
         if (version && version !== currentVersion) {
-          return emit({ status: 'available', version, percent: null });
+          return emit({ status: 'available', version, percent: null, errorKind: null, errorDetail: null });
         }
-        return emit({ status: 'uptodate', version: null, percent: null });
+        return emit({ status: 'uptodate', version: null, percent: null, errorKind: null, errorDetail: null });
       }
       return state;
     } catch (e) {
       checking = false;
-      if (manual) return emit({ status: 'error', percent: null });
+      if (manual) return emit({ status: 'error', percent: null, ...classifyUpdateError(e) });
       return { status: 'idle', version: null, currentVersion };
     } finally {
       manualCheck = false;
@@ -108,7 +152,7 @@ function createUpdaterController({ autoUpdater, isPackaged, send, currentVersion
       await autoUpdater.downloadUpdate();
       return state;
     } catch (e) {
-      return emit({ status: 'error', percent: null });
+      return emit({ status: 'error', percent: null, ...classifyUpdateError(e) });
     }
   }
 
@@ -166,4 +210,4 @@ function registerUpdater(ipcMain, getWindow, app) {
   return controller;
 }
 
-module.exports = { createUpdaterController, registerUpdater };
+module.exports = { createUpdaterController, registerUpdater, classifyUpdateError };

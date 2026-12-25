@@ -1,8 +1,8 @@
 # Central do Exilado — configuração do electron-builder
 # Aplicado ao projeto em 2026-12-24 para o beta dos amigos.
 # Gerar o instalador:  npm run dist
-# Saída em:            release\Central-do-Exilado-Setup-0.1.0-beta.5.exe
-#                      release\Central do Exilado-0.1.0-beta.5-win.zip (portátil)
+# Saída em:            release\Central-do-Exilado-Setup-0.1.0-beta.6.exe
+#                      release\Central do Exilado-0.1.0-beta.6-win.zip (portátil)
 
 appId: com.centraldoexilado.app
 productName: Central do Exilado

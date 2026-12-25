@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 
 const require = createRequire(import.meta.url);
-const { createUpdaterController } = require('../electron/updater.js');
+const { createUpdaterController, classifyUpdateError } = require('../electron/updater.js');
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 
 function fakeAutoUpdater({ availableVersion = null, failCheck = false } = {}) {
@@ -129,7 +129,9 @@ test('busca manual com atualizacao ja achada reemite o aviso (pop-up)', async ()
   assert.equal(result.status, 'available');
   assert.ok(sent.length > before, 'manual reemite available para a tela mostrar o pop-up');
   assert.equal(sent[sent.length - 1].status, 'available');
-  assert.equal(au.channel, 'latest');
+  // channel NUNCA definido: com 'latest' o GitHubProvider nao
+  // acha nenhuma beta e a busca falha (bug da beta.4/5).
+  assert.equal(au.channel, undefined);
 });
 
 test('tela busca estado ao montar e aviso e overlay fixo visivel', () => {
@@ -138,4 +140,36 @@ test('tela busca estado ao montar e aviso e overlay fixo visivel', () => {
   assert.match(app, /getUpdateState\(\)/);
   assert.match(css, /\.update-notice \{\s*\n\s*position: fixed;/);
   assert.match(css, /\.settings-char-label \{[^}]*gap: 14px/);
+});
+
+test('erro classificado pela causa real, sem culpar a conexao a toa', async () => {
+  const noRelease = new Error('No published versions on GitHub');
+  noRelease.code = 'ERR_UPDATER_NO_PUBLISHED_VERSIONS';
+  assert.equal(classifyUpdateError(noRelease).errorKind, 'no-release');
+  const offline = new Error('getaddrinfo ENOTFOUND github.com');
+  offline.code = 'ENOTFOUND';
+  assert.equal(classifyUpdateError(offline).errorKind, 'network');
+  const http = new Error('503');
+  http.statusCode = 503;
+  assert.deepEqual(classifyUpdateError(http), { errorKind: 'github', errorDetail: '503' });
+  assert.equal(classifyUpdateError(new Error('???')).errorKind, 'unknown');
+
+  // Busca manual que falha com esse erro leva a causa para a tela.
+  const au = fakeAutoUpdater();
+  au.checkForUpdates = async () => { throw noRelease; };
+  const controller = createUpdaterController({
+    autoUpdater: au, isPackaged: true, send: () => {}, currentVersion: '0.1.0-beta.5',
+  });
+  const result = await controller.check({ manual: true });
+  assert.equal(result.status, 'error');
+  assert.equal(result.errorKind, 'no-release');
+});
+
+test('codigo nao volta a definir channel e tela nao culpa conexao sempre', () => {
+  const updater = fs.readFileSync(path.join(root, 'electron/updater.js'), 'utf8');
+  assert.doesNotMatch(updater, /autoUpdater\.channel\s*=/);
+  const app = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
+  assert.doesNotMatch(app, /Confira sua conexão e tente de novo/);
+  assert.match(app, /errorKind === 'no-release'/);
+  assert.match(app, /errorKind === 'network'/);
 });

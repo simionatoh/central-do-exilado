@@ -1246,6 +1246,16 @@ export default function App() {
   useEffect(() => {
     const api = typeof window !== 'undefined' ? window.electronAPI : null;
     if (!api || typeof api.onUpdateStatus !== 'function') return undefined;
+    // Se o evento da abertura chegou antes desta tela montar, busca
+    // o estado atual: achou atualizacao, o pop-up aparece.
+    if (typeof api.getUpdateState === 'function') {
+      api.getUpdateState().then((state) => {
+        if (state && (state.status === 'available' || state.status === 'downloading' || state.status === 'downloaded')) {
+          setUpdateState(state);
+          if (state.status !== 'downloading') setUpdateDismissed(false);
+        }
+      }).catch(() => {});
+    }
     return api.onUpdateStatus((state) => {
       if (!state) return;
       if (state.status === 'available' || state.status === 'downloading' || state.status === 'downloaded') {

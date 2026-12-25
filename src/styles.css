@@ -922,7 +922,8 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
 .settings-move-league { margin-top: 22px; }
 .settings-move-league h3 { margin: 0 0 6px; font-size: 15px; color: var(--text); }
 .settings-move-league p { margin: 0 0 10px; }
-.settings-char-label { display: inline-flex; align-items: center; gap: 10px; }
+.settings-char-label { display: inline-flex; align-items: center; gap: 14px; }
+.settings-char-label input { margin-left: 2px; }
 .settings-move-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .settings-move-row label { display: flex; flex-direction: column; gap: 4px; }
 .settings-move-row select { max-width: 280px; }
@@ -941,7 +942,9 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
 /* Pop-up discreto de atualizacao: mesmo padrao da faixa de virada de
    liga, azul frio, sem cor quente. Progresso simples no download. */
 .update-notice {
-  margin: 12px 20px 0; padding: 10px 14px;
+  position: fixed; right: 20px; bottom: 20px; z-index: 9999;
+  width: min(380px, calc(100vw - 40px));
+  padding: 14px 16px; box-shadow: 0 12px 32px rgba(0,0,0,.45);
   background: var(--surface); border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
   border-radius: 4px; color: var(--text); font-size: 14px;

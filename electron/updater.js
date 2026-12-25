@@ -31,6 +31,9 @@ function createUpdaterController({ autoUpdater, isPackaged, send, currentVersion
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
     autoUpdater.allowPrerelease = true;
+    // Canal fixo 'latest': sem isso, versao beta procura beta.yml
+    // (que nao publicamos) em vez do latest.yml da Release.
+    try { autoUpdater.channel = 'latest'; } catch (e) { /* canal ja definido */ }
 
     autoUpdater.on('update-available', (info) => {
       checking = false;
@@ -68,7 +71,9 @@ function createUpdaterController({ autoUpdater, isPackaged, send, currentVersion
       return { status: 'dev', version: null, currentVersion };
     }
     if (state.status === 'available' || state.status === 'downloading' || state.status === 'downloaded') {
-      return state;
+      // Reemite: quem clicou em "Procurar atualizacao" (ou uma tela
+      // que perdeu o evento da abertura) precisa ver o pop-up.
+      return emit({});
     }
     if (checking) return { status: 'checking', version: null, currentVersion };
     checking = true;

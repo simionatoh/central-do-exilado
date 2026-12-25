@@ -116,3 +116,26 @@ test('publish aponta para SimionatoH/central-do-exilado, sem placeholder', () =>
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   assert.ok(pkg.dependencies['electron-updater'], 'electron-updater precisa estar nas dependencias');
 });
+
+test('busca manual com atualizacao ja achada reemite o aviso (pop-up)', async () => {
+  const sent = [];
+  const au = fakeAutoUpdater({ availableVersion: '0.1.0-beta.4' });
+  const controller = createUpdaterController({
+    autoUpdater: au, isPackaged: true, send: (s) => sent.push(s), currentVersion: '0.1.0-beta.3',
+  });
+  await controller.check({ manual: false });
+  const before = sent.length;
+  const result = await controller.check({ manual: true });
+  assert.equal(result.status, 'available');
+  assert.ok(sent.length > before, 'manual reemite available para a tela mostrar o pop-up');
+  assert.equal(sent[sent.length - 1].status, 'available');
+  assert.equal(au.channel, 'latest');
+});
+
+test('tela busca estado ao montar e aviso e overlay fixo visivel', () => {
+  const app = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
+  const css = fs.readFileSync(path.join(root, 'src/styles.css'), 'utf8');
+  assert.match(app, /getUpdateState\(\)/);
+  assert.match(css, /\.update-notice \{\s*\n\s*position: fixed;/);
+  assert.match(css, /\.settings-char-label \{[^}]*gap: 14px/);
+});

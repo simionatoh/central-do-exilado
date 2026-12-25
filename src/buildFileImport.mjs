@@ -24,6 +24,14 @@
 
 import { CLASSES, indexTree, inferWeaponTypeFromText } from './buildLogic.mjs';
 import { GEM_NAMES_PT } from './i18nGameData.mjs';
+import { t } from './i18n.mjs';
+
+const treeUpdateError = () => new Error(t(
+  'Não consegui atualizar a árvore de passivas agora. '
+    + 'Confira sua conexão e tente importar de novo.',
+  'I could not update the passive tree right now. '
+    + 'Check your connection and try importing again.',
+));
 
 const MAX_ZIP_BYTES = 16 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 4 * 1024 * 1024;
@@ -99,14 +107,18 @@ function inventoryItem(slot) {
   if (!inventoryId) return null;
   let [slotName, label] = SLOT_LABELS[inventoryId]
     || [inventoryId.replace(/(\d+)$/, ' $1'), inventoryId];
+  // Rotulo em ingles = nome do slot (Weapon 1, Body Armour...); so e
+  // usado quando a peca nao traz nome/base e o rotulo vira o nome dela.
+  let labelEn = slotName;
   // Frascos e patuas repetem o mesmo inventory_id (Flask1/Charm1) e
   // se distinguem pela posicao (slot_x 0,1,2) — arquivo real do
   // Mobalytics: vida x=0, mana x=1; tres patuas x=0,1,2.
   const slotX = Number(slot.slot_x) || 0;
-  if (/^Flask1$/i.test(inventoryId) && slotX > 0) { slotName = 'Flask 2'; label = 'Frasco 2'; }
+  if (/^Flask1$/i.test(inventoryId) && slotX > 0) { slotName = 'Flask 2'; label = 'Frasco 2'; labelEn = 'Flask 2'; }
   if (/^Charm1$/i.test(inventoryId) && slotX > 0) {
     slotName = `Charm ${Math.min(slotX + 1, 3)}`;
     label = `Patuá ${Math.min(slotX + 1, 3)}`;
+    labelEn = slotName;
   }
   const uniqueName = typeof slot.unique_name === 'string' && slot.unique_name.trim()
     ? slot.unique_name.trim() : null;
@@ -126,7 +138,7 @@ function inventoryItem(slot) {
   }
   if (!uniqueName && !baseName && !mods.length) return null;
   const name = uniqueName || baseName || label;
-  return {
+  const item = {
     slot: slotName,
     name,
     baseType: name,
@@ -139,6 +151,17 @@ function inventoryItem(slot) {
     text: [name, ...mods].join('\n'),
     fromBuildFile: true,
   };
+  if (!uniqueName && !baseName) {
+    // Nome derivado do rotulo do slot (gerado pelo app, nao pelo
+    // guia): getter para acompanhar a troca de idioma na tela.
+    const displayName = () => t(label, labelEn);
+    Object.defineProperties(item, {
+      name: { enumerable: true, get: displayName },
+      baseType: { enumerable: true, get: displayName },
+      text: { enumerable: true, get: () => [displayName(), ...mods].join('\n') },
+    });
+  }
+  return item;
 }
 
 function classFromAscendancyId(ascendancyId) {
@@ -173,10 +196,7 @@ export async function ensurePassiveTreeIndex(treeIndex, fetchTree) {
       if (treeIndexHasPassiveIds(index)) return { index, data };
     } catch (e) { /* cai no erro honesto abaixo */ }
   }
-  throw new Error(
-    'Não consegui atualizar a árvore de passivas agora. '
-    + 'Confira sua conexão e tente importar de novo.',
-  );
+  throw treeUpdateError();
 }
 
 // Um objeto .build -> modelo de build do app. `treeIndex` (indexTree)
@@ -188,17 +208,17 @@ export function parseBuildFile(data, treeIndex, fileName = '') {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)
     || (!Array.isArray(obj.passives) && !Array.isArray(obj.skills)
       && !Array.isArray(obj.inventory_slots))) {
-    throw new Error(
+    throw new Error(t(
       'Esse arquivo não parece ser o arquivo de build do jogo (.build). '
-      + 'No guia, baixe pelo “Export Planner” / “Download Build File” e '
-      + 'importe o arquivo baixado aqui — pode ser o .build ou o .zip dele.',
-    );
+        + 'No guia, baixe pelo “Export Planner” / “Download Build File” e '
+        + 'importe o arquivo baixado aqui — pode ser o .build ou o .zip dele.',
+      'That file does not look like the game build file (.build). '
+        + 'In the guide, download it via “Export Planner” / “Download Build File” and '
+        + 'import the downloaded file here — it can be the .build or its .zip.',
+    ));
   }
   if (!treeIndexHasPassiveIds(treeIndex)) {
-    throw new Error(
-      'Não consegui atualizar a árvore de passivas agora. '
-      + 'Confira sua conexão e tente importar de novo.',
-    );
+    throw treeUpdateError();
   }
 
   const nodes = [];
@@ -254,14 +274,16 @@ export function parseBuildFile(data, treeIndex, fileName = '') {
   const weaponType = weaponNote
     ? inferWeaponTypeFromText(cleanBuildMarkup(weaponNote.additional_text || '') + ' ' + (weaponNote.unique_name || '')) : null;
 
-  return {
+  const build = {
     // O .build nao traz nivel do personagem: null mantem o nivel que
     // a pessoa ja estava vendo, sem inventar um.
     level: null,
     className,
     ascendancyName,
     specs: [{
-      title: String(obj.name || fileName || 'Build do arquivo').trim(),
+      // Titulo do guia/arquivo fica como veio; o fallback gerado
+      // pelo app acompanha o idioma (getter abaixo).
+      title: String(obj.name || fileName || '').trim(),
       treeVersion: null,
       classId: null,
       ascendancyId,
@@ -284,6 +306,13 @@ export function parseBuildFile(data, treeIndex, fileName = '') {
     unresolvedPassives: unresolved,
     source: 'build-file',
   };
+  if (!build.specs[0].title) {
+    Object.defineProperty(build.specs[0], 'title', {
+      enumerable: true,
+      get: () => t('Build do arquivo', 'Build from file'),
+    });
+  }
+  return build;
 }
 
 function safeJson(text) {
@@ -296,7 +325,7 @@ function safeJson(text) {
 export function parseBuildFiles(files, treeIndex) {
   const builds = (files || []).map((file) => parseBuildFile(file.text, treeIndex, file.name));
   if (!builds.length) {
-    throw new Error('Não encontrei nenhum arquivo de build (.build) aí dentro.');
+    throw new Error(t('Não encontrei nenhum arquivo de build (.build) aí dentro.', 'I did not find any build file (.build) in there.'));
   }
   if (builds.length === 1) return builds[0];
   const last = builds[builds.length - 1];
@@ -317,7 +346,7 @@ export function parseBuildFiles(files, treeIndex) {
 
 async function inflateRaw(bytes) {
   if (typeof DecompressionStream === 'undefined') {
-    throw new Error('sem DecompressionStream');
+    throw new Error(t('sem DecompressionStream', 'DecompressionStream unavailable'));
   }
   const stream = new Blob([bytes]).stream()
     .pipeThrough(new DecompressionStream('deflate-raw'));
@@ -337,7 +366,7 @@ export async function extractBuildFilesFromZip(bytes) {
   for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 22 - 65536); at -= 1) {
     if (u32(at) === 0x06054b50) { eocd = at; break; }
   }
-  if (eocd < 0) throw new Error('Esse .zip não abriu aqui. Baixe o arquivo de novo no guia e tente outra vez.');
+  if (eocd < 0) throw new Error(t('Esse .zip não abriu aqui. Baixe o arquivo de novo no guia e tente outra vez.', 'That .zip did not open here. Download the file again from the guide and try once more.'));
   const count = u16(eocd + 10);
   let at = u32(eocd + 16);
   const entries = [];
@@ -359,19 +388,21 @@ export async function extractBuildFilesFromZip(bytes) {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
     .slice(0, MAX_ENTRIES);
   if (!wanted.length) {
-    throw new Error(
+    throw new Error(t(
       'Dentro desse .zip não tinha nenhum arquivo de build (.build). '
-      + 'Confira se baixou pelo “Export Planner” / “Download Build File” do guia.',
-    );
+        + 'Confira se baixou pelo “Export Planner” / “Download Build File” do guia.',
+      'There was no build file (.build) inside that .zip. '
+        + 'Check that you downloaded it via the guide “Export Planner” / “Download Build File”.',
+    ));
   }
   const files = [];
   for (const entry of wanted) {
     if (entry.compressedSize > MAX_ENTRY_BYTES) {
-      throw new Error('Um dos arquivos de build dentro do .zip é grande demais para ser uma build.');
+      throw new Error(t('Um dos arquivos de build dentro do .zip é grande demais para ser uma build.', 'One of the build files inside the .zip is too large to be a build.'));
     }
     const local = entry.localAt;
     if (local + 30 > bytes.length || u32(local) !== 0x04034b50) {
-      throw new Error('Esse .zip veio com problema. Baixe o arquivo de novo no guia e tente outra vez.');
+      throw new Error(t('Esse .zip veio com problema. Baixe o arquivo de novo no guia e tente outra vez.', 'That .zip came with a problem. Download the file again from the guide and try once more.'));
     }
     const dataAt = local + 30 + u16(local + 26) + u16(local + 28);
     const compressed = bytes.subarray(dataAt, dataAt + entry.compressedSize);
@@ -379,10 +410,10 @@ export async function extractBuildFilesFromZip(bytes) {
     if (entry.method === 0) data = compressed;
     else if (entry.method === 8) data = await inflateRaw(compressed);
     else {
-      throw new Error('Esse .zip usa um formato que o app não abre. Extraia ele e importe o arquivo .build de dentro.');
+      throw new Error(t('Esse .zip usa um formato que o app não abre. Extraia ele e importe o arquivo .build de dentro.', 'That .zip uses a format the app cannot open. Extract it and import the .build file inside.'));
     }
     if (data.length > MAX_ENTRY_BYTES) {
-      throw new Error('Um dos arquivos de build dentro do .zip é grande demais para ser uma build.');
+      throw new Error(t('Um dos arquivos de build dentro do .zip é grande demais para ser uma build.', 'One of the build files inside the .zip is too large to be a build.'));
     }
     files.push({ name: entry.name.split('/').pop(), text: new TextDecoder().decode(data) });
   }
@@ -397,9 +428,9 @@ export function isBuildFileName(name) {
 // .build/.json solto e .zip com .build dentro (o download do guia).
 export async function importBuildFileBytes(bytes, fileName, treeIndex) {
   const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
-  if (!data.length) throw new Error('Esse arquivo veio vazio. Baixe ele de novo no guia.');
+  if (!data.length) throw new Error(t('Esse arquivo veio vazio. Baixe ele de novo no guia.', 'That file came empty. Download it again from the guide.'));
   if (data.length > MAX_ZIP_BYTES) {
-    throw new Error('Esse arquivo é grande demais para ser uma build. Confira se escolheu o arquivo certo.');
+    throw new Error(t('Esse arquivo é grande demais para ser uma build. Confira se escolheu o arquivo certo.', 'That file is too large to be a build. Check that you chose the right file.'));
   }
   const isZip = data.length > 4 && data[0] === 0x50 && data[1] === 0x4b
     && data[2] === 0x03 && data[3] === 0x04;

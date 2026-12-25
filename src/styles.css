@@ -922,6 +922,7 @@ code { background: var(--surface-2); padding: 2px 6px; border-radius: 3px; color
 .settings-move-league { margin-top: 22px; }
 .settings-move-league h3 { margin: 0 0 6px; font-size: 15px; color: var(--text); }
 .settings-move-league p { margin: 0 0 10px; }
+.settings-char-label { display: inline-flex; align-items: center; gap: 10px; }
 .settings-move-row { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .settings-move-row label { display: flex; flex-direction: column; gap: 4px; }
 .settings-move-row select { max-width: 280px; }

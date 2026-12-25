@@ -1,3 +1,5 @@
+import { getLanguage, t } from './i18n.mjs';
+
 // Dicas de Farm: guia das mecanicas de farm da liga atual
 // (Conquerors of Wraeclast, 1.0), pesquisado em 2026-12-24 em fontes
 // publicas (ver sources de cada mecanica). Sem scraping de
@@ -427,3 +429,414 @@ export const FARM_MINOR_CONTENT = [
 ];
 
 export const FARM_SOURCES_NOTE = `Pesquisado em ${FARM_GUIDE_DATE} para a liga ${FARM_LEAGUE}, em fontes públicas. App de fã, não afiliado à Grinding Gear Games. Path of Exile 2 e os nomes do jogo pertencem à GGG; imagens dos cards são ícones de itens baixados em runtime do export público RePoE, com cache, como nas outras abas. Preço e retorno mudam todo dia: este guia ensina o caminho, não promete lucro.`;
+
+// ------------------------------------------------------------------
+// English overlay. The PT data above stays untouched (ids, mechanic
+// names, tablet items and source URLs are language-independent);
+// getFarm*() merge the English text by id/index at render time, so
+// switching language re-localizes immediately. Game names stay in
+// their original English in the EN text.
+const FARM_GOALS_EN = {
+  currency: { label: 'Currency', hint: 'currency to buy and craft with' },
+  item: { label: 'Specific item', hint: 'a piece or base you want' },
+  xp: { label: 'XP / level', hint: 'level up safely' },
+  boss: { label: 'Boss', hint: 'reach and farm the mechanic boss' },
+};
+
+const FARM_GOAL_STARTERS_WHY_EN = {
+  currency: [
+    'Grand Expedition is the most cited entry recommendation early in 1.0: currency chests, even without a Tablet at first.',
+    'Crafting Omens are the classic prize: you pick them in the altar shop and defer the expensive ones.',
+    'Sellable Omens and Bones; with Ulaman, currency chests and the rare finale of the Depths.',
+    'Lavish Wombgifts turn into currency and Catalysts on the Genesis Tree, in volume.',
+  ],
+  item: [
+    'Ring, amulet or belt: you choose the type on the Genesis Tree and steer the mods.',
+    'Desecration adds a chosen mod (1 of 3) to a rare piece you already have.',
+    'Liquid Emotions anoint a Notable on your amulet and craft mods on jewels.',
+    'Remnants let you choose the reward; Verisium and runes improve the piece.',
+  ],
+  xp: [
+    'A dense horde of rare monsters in little time. For XP, add Shrines (Enlightening Shrine) and 1 Irradiated Tablet per map to raise the area level.',
+    'The mist makes the whole map denser and more rewarding as you push forward.',
+    'Many fissures = many rare monsters per map, with no timer kicking you out.',
+  ],
+  boss: [
+    "Kulemak's Invitation drops guaranteed from the Depths commanders: a direct key.",
+    'Audience with the King fills up with leftover Tribute; then the Rite opens the Bodach.',
+    '300 Splinters become a Breachstone, the Stronghold gives the Sac and the Sac opens Xesht.',
+  ],
+};
+
+const FARM_ATLAS_INTRO_EN = {
+  title: 'Before farming: the Atlas in 1 minute',
+  steps: [
+    'Finished Act VI? Go to the Ziggurat Refuge, talk to Doryani, take the first Waystone and open the first map in the Map Device.',
+    'Complete the first Precursor Tower near the Refuge: the Precursor Fortress rises. Maps with an icon inside it grant points for the main Atlas tree (75 points to fill it; there are more points available than the tree asks for).',
+    'Each mechanic has its own tree with its own points: maps near its hub, Books of Knowledge from the quest (2 points each) and the pinnacle boss (3 points per kill when the area is yours). Points from one tree do not go to another.',
+    'To force a mechanic into a map, put its Tablet in the Map Device together with the Waystone. A Tablet has 10 uses. A Waystone with more modifiers opens more Tablet slots (up to 3). An empty slot increases random content; filling slots focuses the map on what you chose.',
+    'Start with ONE mechanic: one tree with 10 points earns more than five trees with 2. On the main tree, prioritize Waystone/Tablet nodes and magic/rare monster nodes so you never run out of maps.',
+    'Careful: main-tree points cannot be respecced — the decision is the order. Multi-choice nodes can switch option for free at any time: Rarity or Pack Size while your build is weak; Effectiveness only once you clear comfortably. Starting order cited in the sources: Eons of Contamination, Eons of Domination, Adaptive Biology, Eons of Escalation, Environment of the Exceptional.',
+    'Precursor Towers no longer hold Tablets: today they reveal an Atlas area and grant a Tablet; the first one raises the Fortress. Old tower-route guides are outdated.',
+  ],
+  sourceLabels: {
+    'https://magicfinder.io/poe2-atlas-passive-tree': 'MagicFinder — Atlas Passive Tree 1.0 (mechanic trees)',
+    'https://outputlag.com/guides/path-of-exile-2-atlas-passive-points/': 'OutputLag — Atlas points and priorities',
+    'https://conquestcapped.com/guides/path-of-exile-2/farming-tier-list/': 'ConquestCapped — farming tier list (12/13/2026)',
+  },
+};
+
+const FARM_MINOR_CONTENT_EN = {
+  Essence: {
+    what: 'A rare monster frozen in crystal. Read what it holds, click the monolith 3 times to free it and kill the empowered monster. A Vaal Orb before freeing it can improve the essences, at a risk.',
+    drops: 'Essences: crafting with a guaranteed modifier (one essence mod per item).',
+  },
+  Strongbox: {
+    what: 'A locked chest. If you want, apply currency to it to improve the reward and the difficulty, click to open it and kill the waves that come out.',
+    drops: 'Contents depend on the box type: currency, gear, Waystones and more.',
+  },
+  Shrine: {
+    what: 'A pillar that buffs the monsters around it. Kill the worshippers and interact to take the buff for yourself for a limited time.',
+    drops: 'No direct drops: the value is the temporary buff and the loot from the monsters around it.',
+  },
+  'Rogue Exiles': {
+    what: 'A hostile exile that plays like a character, with real gear. Check the Uniques under its life bar before fighting and clear the area around it. If it kills you, it leaves with everything.',
+    drops: 'The full equipped set, including the displayed Uniques.',
+  },
+  'Azmeri Spirits': {
+    what: 'A wisp-like spirit that flees from you. Follow it without losing sight: touched monsters become influenced and a touched rare is possessed and empowered. Kill the influenced ones first and the host last.',
+    drops: 'Amplified loot from the possessed monster and a chance of Idols.',
+  },
+  'Summoning Circle': {
+    what: 'A stone structure that summons a random map boss when you interact with it. Extra circles become reactivation charges.',
+    drops: 'Extra boss loot, without spending another Waystone.',
+  },
+};
+
+export function getFarmGoals() {
+  if (getLanguage() !== 'en') return FARM_GOALS;
+  return FARM_GOALS.map((goal) => ({ ...goal, ...(FARM_GOALS_EN[goal.id] || {}) }));
+}
+
+export function getFarmGoalStarters() {
+  if (getLanguage() !== 'en') return FARM_GOAL_STARTERS;
+  return Object.fromEntries(Object.entries(FARM_GOAL_STARTERS).map(([goalId, starters]) => [
+    goalId,
+    starters.map((s, i) => ({ ...s, why: FARM_GOAL_STARTERS_WHY_EN[goalId]?.[i] || s.why })),
+  ]));
+}
+
+export function getFarmAtlasIntro() {
+  if (getLanguage() !== 'en') return FARM_ATLAS_INTRO;
+  return {
+    ...FARM_ATLAS_INTRO,
+    title: FARM_ATLAS_INTRO_EN.title,
+    steps: FARM_ATLAS_INTRO.steps.map((step, i) => FARM_ATLAS_INTRO_EN.steps[i] || step),
+    sources: FARM_ATLAS_INTRO.sources.map((s) => ({
+      ...s,
+      label: FARM_ATLAS_INTRO_EN.sourceLabels[s.url] || s.label,
+    })),
+  };
+}
+
+export function getFarmMinorContent() {
+  if (getLanguage() !== 'en') return FARM_MINOR_CONTENT;
+  return FARM_MINOR_CONTENT.map((c) => ({ ...c, ...(FARM_MINOR_CONTENT_EN[c.name] || {}) }));
+}
+
+export function getFarmSourcesNote() {
+  return t(
+    FARM_SOURCES_NOTE,
+    `Researched on 12/24/2026 for the ${FARM_LEAGUE} league, from public sources. Fan app, not affiliated with Grinding Gear Games. Path of Exile 2 and the game names belong to GGG; card images are item icons downloaded at runtime from the public RePoE export, with caching, as in the other tabs. Prices and returns change every day: this guide teaches the path, it does not promise profit.`,
+  );
+}
+
+const FARM_MECHANICS_EN = {
+  breach: {
+    tagline: 'A rift that opens a timed horde: kill fast to keep it open.',
+    hub: 'Monastery of the Keepers, south of the Atlas start (NPC Ailith)',
+    firstStep: 'Run your first Breach in a map (it appears on its own or with a Breach Tablet), meet Ailith and go to the Monastery of the Keepers, south of the Atlas. That is where everything is handed in.',
+    flow: [
+      'In the map, touch the purple hand (Unstable Breach): a circle opens and Hiveborn start pouring out.',
+      'Kill Hiveborn fast to fill the bar before it closes. Once full, the rift stabilizes and sends stronger waves from the center (sometimes Vruun, Marshal of Xesht). Kill everything and it closes.',
+      'Return to the Monastery of the Keepers and use the Genesis Tree: place a Wombgift and pay Hiveblood to generate a ring, amulet, belt or currency.',
+      'In the Keepers of the Flame quest, stabilize the requested rifts and receive a Breachstone from Ailith.',
+      'Use the Breachstone on the Atlas to reveal a Breach Stronghold: Hive/Fortress maps where you burn the walls toward the center, call Ailith and defend her while she destroys the Hive.',
+      'At the core, kill It That Was Tul and It That Was Esh, take the Breachlord Sac and bring it to the Dreamer in the Monastery: that opens the Twisted Domain and the boss Xesht.',
+    ],
+    repeat: 'Breach Tablet in your maps to always have Breach. Once you gather 300 Breach Splinters, they become a Revelatory Wombgift and the Genesis Tree turns it into a new Breachstone to reveal another Stronghold.',
+    drops: [
+      { use: 'Genesis Tree currency; it comes in automatically with every Breach' },
+      { use: 'become a ring/amulet/belt/currency on the Genesis Tree, depending on the type' },
+      { use: '300 make a Breachstone (the Stronghold key)' },
+      { use: 'directed quality on jewellery; they come from the Genesis Tree' },
+    ],
+    levels: {
+      basic: 'Stabilize the rift and spend Hiveblood on Lavish Wombgifts (currency) while you learn. If the circle closes before filling, your area damage is still low for Breach: lower the map tier.',
+      intermediate: 'Pick one Wombgift type and focus on it (Lavish for currency, Ornate amulet, Signet ring, Banded belt). Defend Ailith in the Hives without straying far from her.',
+      advanced: 'Farm Strongholds with Breachstones, hunt Vruun for Lineage Supports and prepare for the Xesht fight. Tablets with "extra rares on stabilizing" earn more per map.',
+    },
+    atlas: {
+      points: 'Maps near the Monastery of the Keepers and the Stronghold; Xesht grants 3 points per kill (your area). 32-point tree.',
+      start: ['Moment of Risk (more rares on stabilizing)', 'Reality Wound if you cannot reach the monsters in time', 'Breeding Program on the Wombgift type you want'],
+      nodes: ['Shape the Chains: more effective rares (loot/XP) or more pack size early on', 'Tear Open the Rift: an extra Breachstone makes every Stronghold map more rewarding', 'Sole Purpose: only for Hive farming (strengthens Ailith)'],
+    },
+    goals: {
+      currency: 'Breeding Program on Lavish + Genesis Tree focused on currency/Catalysts.',
+      item: 'Breeding Program on the piece type (ring/amulet/belt) and a directed Genesis womb.',
+      xp: 'Shape the Chains on pack size/effectiveness and dense maps; Breach is a horde in little time.',
+      boss: 'Gather 300 Splinters → Breachstone → Stronghold → Sac → Xesht.',
+    },
+    uncertain: 'Sources disagree on whether the quest asks for the first Breach plus five more, or five in total. Follow the quest counter in game.',
+  },
+  abyss: {
+    tagline: 'Fissures in the ground: close them one by one to the pit and loot the chest.',
+    hub: 'Well of Souls, east of the Atlas start',
+    firstStep: 'Complete your first Abyss in a map: that reveals the Well of Souls east of the Atlas and starts the Abyssal Power quest. Talk to the Lurking Creature there.',
+    flow: [
+      'Find a green fissure in the ground and kill the monsters around it: it starts closing toward the pit.',
+      'Follow the fissure killing until it reaches the pit. A pit can have several fissures: close them all.',
+      'The pit releases a wave of abyssal monsters. Kill them all to seal it and open the Abyssal Trove, if one appears.',
+      'The last Abyss in the map can open the Abyssal Depths, an underground dungeon: rares with abyssal modifiers and chests at the end. Dying there closes the entrance.',
+      "In the quest, close the great wounds north, south and east of the Well of Souls, facing Vandroth and Tasgul, and receive Kulemak's Invitation.",
+      'Return to the Well of Souls and use the invitation to descend and face the Vessel of Kulemak.',
+      'Crafting: use a Bone on a rare item to add a hidden Desecrated mod, take it to the Well of Souls and choose 1 of 3 revealed mods.',
+    ],
+    repeat: "Abyss Tablet in your maps. In area level 79+ maps, the special Depths with Tasgul or Vandroth drops Kulemak's Invitation guaranteed to repeat the boss.",
+    drops: [
+      { use: 'Desecration: a chosen mod on a weapon, armour, jewellery, jewel or Waystone' },
+      { use: 'they control Desecration (e.g. forcing a mod from a faction); sellable' },
+      { use: 'key to the Vessel of Kulemak' },
+      { item: 'Lineage Supports and Depths/boss uniques', use: 'rare prizes from the end of the Depths and from Kulemak' },
+    ],
+    levels: {
+      basic: 'Close fissures, open the Troves and descend into every Depths that opens. Keep the Bones: they are the mechanic crafting.',
+      intermediate: 'Choose your faction in Balance of Power: Ulaman is the safest currency route for most players; Amanamu has a higher ceiling but means dealing with the snakes and the darkness cloud.',
+      advanced: 'Three cheap Abyss Tablets per map and always do the Depths: in 1.0 the valuable Omens drop mainly at the end of the Depths. Amanamu for Kulemak invitations in volume.',
+    },
+    atlas: {
+      points: 'Maps along the fissures of the Well of Souls; Vessel of Kulemak grants 3 points per kill (your area); Books of Knowledge grant 2 each. 35-point tree.',
+      start: ['Balance of Power (chooses the faction)', 'Vile Treasures on Omens', 'From Below (one extra pit)'],
+      nodes: ['Strange Aversions: faction chest type (Ulaman = currency)', 'Shadow of Undeath: Rogue Exiles near the Abyss can come back Lichborn', 'Lord of the Pit: end-of-tree keystone'],
+    },
+    goals: {
+      currency: 'Ulaman + Vile Treasures (Omens) + three Tablets; descend into every Depths.',
+      item: 'Bones + Desecration Omens to put the missing mod on your piece.',
+      xp: 'Many fissures per map = many rares; no timer kicking you out.',
+      boss: 'Area 79+ Depths with Tasgul/Vandroth drops the invitation; use it at the Well of Souls.',
+    },
+    uncertain: "In 1.0, a Rogue Exile near an Abyss does not always become Lichborn and Amanamu's Void Omen became a chance, not a guarantee. Old guides describe the previous behaviour.",
+  },
+  delirium: {
+    tagline: 'Step through the mirror and run inside the mist: the deeper you go, the better the loot.',
+    hub: 'The Withered Willow, southwest of the Atlas start (Elder Madox)',
+    firstStep: 'Step through your first Delirium Mirror in a map and free Elder Madox trapped in the mist. Then go to the hub southwest of the Atlas and talk to him.',
+    flow: [
+      'Step through the mirror at the start of the map: the mist spreads in a ring and the monsters inside it become stronger and more rewarding.',
+      'Stay inside the mist and push toward the map boss, breaking the Mirror Shards at the marked depths. Staying out of the mist for a few seconds ends the encounter.',
+      'Take the Delirium Tablet from Madox and kill 5 map bosses under Delirium; return to him to unlock the Decanter of Madness (anointing a Notable on an amulet).',
+      'When you kill a boss in Delirium, a Grand Mirror can appear in a neighbouring map: there the boss is duplicated. Kill both.',
+      'Use the Grand Mirror to spread mist over several connected maps (Trial of Madness), including a locked Simulacrum.',
+      'Kill rares and bosses in the misted maps to raise Deliriousness; at 100%, the Simulacrum opens.',
+      "Win the Simulacrum waves, take the Raven's Reflection and return to the hub: place it in the mirror to face Tangmazu, the Raven Trickster.",
+    ],
+    repeat: 'Delirium Tablet in your maps; new Grand Mirrors come from bosses in Delirium. 300 Simulacrum Splinters also form a Simulacrum (the tree node that makes splinters drop comes first).',
+    drops: [
+      { use: '3 anoint a Notable on an amulet at the Decanter; they also craft mods on jewels' },
+      { use: '300 form a Simulacrum' },
+      { use: 'key to Tangmazu, drops at the end of the Simulacrum' },
+    ],
+    levels: {
+      basic: 'Step through the mirror, follow the mist to the boss and do not stop to pick up trash on the way: the mist does not wait.',
+      intermediate: 'Unlock the Decanter and anoint a useful Notable on your amulet. Three matching emotions upgrade a tier at the Reforging Bench.',
+      advanced: 'Chain Grand Mirrors and Trials of Madness for repeated Simulacrums; stacking Tablets increases the mist scale (and the danger).',
+    },
+    atlas: {
+      points: 'Each finished delirious map near the hub grants a tree point; the pinnacle boss grants 3 per kill (your area). 31-point tree.',
+      start: ['Node that makes Simulacrum Splinters drop ("Is this about me... or you?")', 'Grand Mirror chance nodes', 'Recurring Nightmares (keystone, changes how the Grand Mirror mist spreads)'],
+      nodes: ['Emotion/mist Notables depending on your farm', 'Avoid stacking difficulty before your build can handle deep mist'],
+    },
+    goals: {
+      currency: 'High-tier Liquid Emotions and repeated Simulacrums are the sellable product.',
+      item: 'Anoint the right Notable on your amulet; emotions also craft jewels.',
+      xp: 'A whole dense map inside the mist, if your build clears fast without stopping.',
+      boss: "Grand Mirror → Trial of Madness → 100% → Simulacrum → Raven's Reflection → Tangmazu.",
+    },
+    uncertain: 'Guides disagree on splinter details and on the hub name in old wiki pages. Follow the name and counters shown in game.',
+  },
+  ritual: {
+    tagline: 'Altars that resurrect the dead: kill them again and spend the Tribute in the shop.',
+    hub: 'Caer Tarth, west of the Atlas start (NPC Aoife)',
+    boss: 'The Bodach (before: The King in the Mists)',
+    firstStep: 'Run your first Ritual in an endgame map, complete the altars, talk to Aoife and go to Caer Tarth, west of the Atlas.',
+    flow: [
+      'Find the map altars (3 or 4) and kill the monsters inside each circle until you can activate it.',
+      'Activate the altar: the area closes and the monsters killed there resurrect. Kill them again to earn Tribute. Each following altar also resurrects those from the previous ones: the last is the hardest.',
+      'With all altars done, open the Favours: in the endgame they are Uniques and Omens. Buy, reroll the list or defer an expensive item by paying part of it so it comes back cheaper later.',
+      'Tribute does not leave the map: spend it all before leaving. Offer what is left to the King to fill the An Audience with the King bar.',
+      'With the Audience, the Crux of Nothingness appears on the Atlas: kill The King in the Mists and take the Head of the King.',
+      'Bring the head to the effigy in Caer Tarth and choose 5 connected maps for the Rite of the Nameless: complete the Rituals in sequence and collect the pieces.',
+      'Return to Caer Tarth, assemble the effigy with the 5 pieces (Call of the Shadows) and face The Bodach.',
+    ],
+    repeat: 'Ritual Tablet in your maps. The Audience → King → Head → Rite cycle repeats; 5 Call of the Shadows on the effigy reopen the Bodach.',
+    drops: [
+      { item: 'Crafting Omens', use: 'they control orbs (e.g. Whittling, Sinistral/Dextral Annulment/Erasure); the farm prize' },
+      { item: 'Favours Uniques', use: 'bought with Tribute or deferred until they fit your budget' },
+      { use: 'keys to the King and to the Rite of the Nameless' },
+      { use: '5 on the effigy open the Bodach' },
+    ],
+    levels: {
+      basic: 'Kill inside the circle, activate, kill again and spend all Tribute before leaving the map. Defer an expensive Omen instead of letting it pass.',
+      intermediate: 'Drag packs (and Rogue Exiles) into the circle before killing: more resurrected = more Tribute. Keep enough Tribute for the reroll without being unable to defer.',
+      advanced: "Rite of the Nameless in sequence for the Bodach and Queen's Ritual after it. Know which Omens are always worth deferring.",
+    },
+    atlas: {
+      points: 'Maps around Caer Tarth and the questline; the Bodach grants 3 points per kill (your area). 36-point tree.',
+      start: ['Tempting Offers (extra Favours reroll)', 'Patient Devotion (cheaper deferring)', 'Royal Tithe (faster progress toward the Audience)'],
+      nodes: ['Reborn in Shadow and Bring Forth the Unseen on the way', "Mysterious Rites: chance of Queen's Ritual after the Bodach", "Keystones Invigorated Sacrifices and Traveller's Woe depending on your goal"],
+    },
+    goals: {
+      currency: 'Crafting Omens deferred and sold; it is the shop you pay for in kills.',
+      item: 'A specific Unique in the Favours: defer it until the price fits your Tribute.',
+      xp: 'Killing everything twice pays off, but Ritual is about the shop, not XP.',
+      boss: 'Offer leftover Tribute → Audience → King → Head → 5-map Rite → Bodach.',
+    },
+    uncertain: 'One guide says 6 maps in the Rite; the wiki and the other guides say 5. Follow the quest counter in game.',
+  },
+  expedition: {
+    tagline: 'Excavation with explosives: you plan the chain and choose the reward.',
+    hub: 'Ruins of Kingsmarch, southeast of the Atlas start (Farrow, Dannig, Makoru)',
+    boss: 'The Aberration (before: Medved, Vorana, Uhtred, Olroth)',
+    firstStep: 'Unlike the others: after your first map, return to the Ziggurat Refuge, talk to Farrow, go to the Ruins of Kingsmarch to the southeast and talk to Dannig and Makoru to get the first Logbook.',
+    flow: [
+      'At the excavation site, look at the markers: red flags are runic monsters, floating stones are Verisium Remnants, plaques are chests.',
+      'Click a Remnant before blasting and choose its reward (rune, orb, skill). More runes = more monster waves.',
+      'Place the explosive chain linking what you want to unearth and trigger the Detonator.',
+      'Kill whatever comes out of the ground, wave by wave, and take the reward you chose on the Remnant.',
+      'Use an Expedition Logbook at the ocean edge of the Atlas, near Kingsmarch, to reveal new islands. The Rumours show what is coming on the islands.',
+      'Follow the quest through the leaders in order: Medved → Vorana → Uhtred → Olroth, returning to Kingsmarch between steps with the quest Logbooks.',
+      'Olroth drops the Shattered Triskelion: repair it with Dannig/at the Verisium Anvil, sail with Makoru to the Verisium Crater and kill The Aberration.',
+    ],
+    repeat: 'Expedition Tablet in your maps to farm Logbooks (mainly from runic monsters). A Logbook reveals new islands and Grand Expeditions, the large version of the excavation. A Saga in your inventory forces its leader in the next Logbook.',
+    drops: [
+      { use: 'Runeforging: adds Ward and improves equipment at the Verisium Anvil' },
+      { item: 'Runes and Alloys', use: 'socketing and equipment crafting, chosen on the Remnants' },
+      { item: 'Expedition Logbooks and Sagas', use: 'they reveal islands and force a specific leader' },
+      { item: 'Remnant reward', use: 'you choose before blasting: currency, rune, skill and more' },
+    ],
+    levels: {
+      basic: 'It is the most plannable mechanic for a weak build: you decide the size of the fight. Start by linking few markers and one Remnant.',
+      intermediate: 'Prioritize Remnants and large flags (Logbook). Read the Rumours before confirming the Logbook.',
+      advanced: 'Grand Expeditions and Sagas to target a leader/reward; a many-rune Remnant only with a build that can handle the waves.',
+    },
+    atlas: {
+      points: 'Points come from the questline bosses in the ocean (not from maps around the hub); The Aberration grants 6 per kill. 24-point tree.',
+      start: ['Do the leaders questline first: it is what fills the tree', 'Explosive/reward keystones depending on your style'],
+      nodes: ['Strategic Advantage, Cultivate the Sea, Expanding Territory, Double or Nothing, Calculated Investment, Steady Development are the cited keystones'],
+    },
+    goals: {
+      currency: 'A Remnant with a currency reward chosen by you, without depending on a random drop.',
+      item: 'Verisium and runes to improve the piece you already use.',
+      xp: 'You control the wave size; good for a still-weak build.',
+      boss: 'Quest Logbooks: Medved → Vorana → Uhtred → Olroth → Triskelion → Aberration.',
+    },
+    uncertain: 'Sources disagree on details of the Expedition tree in 1.0; the questline points are the confirmed path.',
+  },
+  temple: {
+    tagline: 'Energize beacons, build your temple room by room and run it.',
+    hub: 'Vaal Ruins / Lira Vaal, northeast of the Atlas start',
+    firstStep: 'The first Ancient Beacons appear in the campaign (Act 3). In the endgame, the first beacon in a map reveals the Vaal Ruins to the northeast. Gather 6 Energised Crystals and go to the Temple Console.',
+    flow: [
+      'Find an Ancient Beacon in the map, kill the monsters around it and step on/activate the beacon to energize it and take the crystal.',
+      'Repeat until you have 6 Energised Crystals: that is the cost of one temple run.',
+      'At the Vaal Ruins, use the Temple Console: you receive Room Cards and place rooms and paths connected from the entrance, on a 9x9 grid.',
+      'Click Run Temple and clear the rooms you built. Return to the console and finish: some rooms destabilize and vanish, the rest stays for the next build.',
+      "Progress to the Architect's Chamber and kill Xipocado, Royal Architect, to unlock medallions and exclusive rooms at his console.",
+      "In an area level 75+ temple, take the Royal Access Chamber, connect it and the Atziri's Chamber to the entrance and complete the ritual to open the door.",
+      'Kill Atziri, the Red Queen, take her medallion and open the chamber vault.',
+    ],
+    repeat: 'Temple Tablet adds beacons to any map; maps near the Vaal Ruins already have a beacon. Crystals can be stockpiled and each run costs 6.',
+    drops: [
+      { use: 'quality above the maximum, with a corruption risk' },
+      { use: 'corruption currency from the temple rooms' },
+      { item: 'Medallions and room loot', use: 'better rooms = better rewards; Atziri has her own uniques' },
+    ],
+    levels: {
+      basic: 'Energize beacons, build a simple connected path and run the temple without trying to optimize the grid.',
+      intermediate: "Aim for the Architect's Chamber to unlock medallions and exclusive rooms; think about the path before spending the crystals.",
+      advanced: '75+ temple with the Royal Access Chamber for repeated Atziri and connected high-tier rooms.',
+    },
+    atlas: {
+      points: 'Maps near the Vaal Ruins/Lira Vaal grant Temple tree points; Atziri grants points per kill (exact amount differs between sources). 36-point tree.',
+      start: ['Stolen Authority (more medallions)', 'Expanded Designs', 'Beacon/crystal nodes on the way'],
+      nodes: ['The tree has a single keystone; prioritize whatever increases crystals and medallions'],
+    },
+    goals: {
+      currency: 'Corruption rooms and Vaal currency; sell what your build does not use.',
+      item: 'Quality above the maximum and directed corruption in the right rooms.',
+      xp: 'A temple built by you, at your pace; it is not the fastest XP farm.',
+      boss: 'Architect in a 75+ temple → Royal Access Chamber → Atziri.',
+    },
+    uncertain: 'Sources disagree on when the "past" version of the temple unlocks and on the stockpiled crystal cap. Check in game.',
+  },
+  conquerors: {
+    tagline: 'The current league mechanic: army, faction and war over castles.',
+    hub: 'The Last Bastion, east of the Atlas (after the campaign)',
+    firstStep: 'In the current league it starts in Act 1: in Clearfell, kill the prison caravan guards and free Varric. From then on, take every Supply cache you pass.',
+    flow: [
+      'In each area, kill the Supply cache guards, take Supplies and return to Varric to plan the next battle.',
+      'Recruit troops paying Gold. In battles, position your groups, fight alongside them protecting the troops and kill the enemy commander.',
+      'Take the commander key and open the treasury: that is where Gold, items and reforging material come from.',
+      'After the campaign, go east on the Atlas to The Last Bastion and choose a faction: Ezomyte, Maraketh or Karui. The choice lasts for the league.',
+      'Build the fortress with Supplies: buildings produce troops over time.',
+      'Free up to 3 Commanders and send each one with troops and a Waystone (and Tablets) to clear maps in real time, even offline. The loot comes back to you.',
+      'Defeat the three warlord castles, enter the Sanguar Sanctuary and kill Sevira. Then the faction war opens over more than 100 shared castles.',
+    ],
+    repeat: 'Missions and caches in maps for Supplies and Gold, replenish troops, besiege castles and run commanders. A conquered castle grants bonuses such as item rarity and special maps.',
+    drops: [
+      { item: 'Gold and treasury loot', use: 'recruit troops and gear up your character' },
+      { item: 'Reforging material', use: 'swaps an unwanted mod for a locked fractured mod' },
+      { item: 'Castle bonuses', use: 'item rarity and special maps for the faction' },
+    ],
+    levels: {
+      basic: "Do not leave Supply caches behind in the campaign and fight Varric's battles: it is the league crafting from early on.",
+      intermediate: 'Choose the faction by style (Ezomyte is the most versatile to start) and set up fortress troop production.',
+      advanced: 'Commanders running maps while you farm something else and castle sieges with enough army power.',
+    },
+    atlas: {
+      points: 'It has no Atlas tree of its own: progression is fortress, troops and castles. Combine it with the mechanic you already farm.',
+      start: ['Fortress producing troops', 'Commanders freed and running maps'],
+      nodes: ['Castles grant rarity: combine the bonus with your main farm'],
+    },
+    goals: {
+      currency: 'Battle treasuries and commanders bringing loot from maps you did not run.',
+      item: 'Reforging material to lock the right mod on your piece.',
+      xp: 'Battles and commander maps add up without stopping your main farm.',
+      boss: 'Three warlords → Sanguar Sanctuary → Sevira.',
+    },
+    uncertain: 'Current-league-only mechanic: it disappears when the league ends. Material names changed in a hotfix; check in game.',
+  },
+};
+
+// Localized mechanics for the current language. Ids, names and
+// tablet items are identical in both languages.
+export function getFarmMechanics() {
+  if (getLanguage() !== 'en') return FARM_MECHANICS;
+  return FARM_MECHANICS.map((m) => {
+    const en = FARM_MECHANICS_EN[m.id];
+    if (!en) return m;
+    return {
+      ...m,
+      ...en,
+      drops: m.drops.map((d, i) => ({ ...d, ...(en.drops?.[i] || {}) })),
+      levels: { ...m.levels, ...en.levels },
+      atlas: {
+        ...m.atlas,
+        ...en.atlas,
+        start: m.atlas.start.map((n, i) => en.atlas?.start?.[i] || n),
+        nodes: m.atlas.nodes.map((n, i) => en.atlas?.nodes?.[i] || n),
+      },
+      goals: { ...m.goals, ...en.goals },
+    };
+  });
+}

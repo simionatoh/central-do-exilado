@@ -8,11 +8,11 @@ import {
   analyzeOwnGear, clearCompareBuild, compareGear, treeResistances,
   characterLabel, gearFromBuildItems, gearHasPieces, gearProgress, gearTitle, parseGameItemText,
   priorityLabel, priorityTableRows, setCompareBuild,
-  setKnownBases,
+  setKnownBases, slotLabel,
 } from './myGearLogic.mjs';
 import { decodePobCode, parsePobXml, indexTree } from './buildLogic.mjs';
 import { leagueDisplayName } from './leagues.mjs';
-import { tr, translateText, TRANSLATION_NOTE, TRANSLATION_SOURCES } from './i18n.mjs';
+import { tr, t, getLanguage, translateText, TRANSLATION_NOTE, TRANSLATION_SOURCES } from './i18n.mjs';
 import { ITEM_NAMES_PT } from './i18nGameData.mjs';
 import {
   clearPendingCharacterName, detectImportSource, pendingCharacterName,
@@ -28,6 +28,12 @@ import { activeBuildGearSession, myGearTabSession } from './sessionReset.mjs';
 // sem ler a aba Builds. Comparacao com build de la ou importada aqui
 // so entra quando a pessoa clica/importa explicitamente.
 
+// Mensagem guardada em estado (erro/aviso): guarda o par {pt, en} e
+// exibe no idioma atual, para nao congelar o idioma do momento em
+// que o erro aconteceu. String pura (vinda de fora) exibe como veio.
+const msgText = (msg) => (msg && typeof msg === 'object' ? t(msg.pt, msg.en) : msg);
+const i18nError = (pt, en) => Object.assign(new Error(t(pt, en)), { i18n: { pt, en } });
+
 // Build ativa da aba Builds: so na memoria da sessao, lida apenas
 // no clique explicito de comparar.
 function loadActiveBuildGear() {
@@ -40,10 +46,12 @@ function MySlot({ def, item, catalog, onRemove }) {
     return (
       <div
         className={`gear-slot gear-slot-${def.id} gear-slot-empty`}
-        aria-label={`${def.label}: vazio. Passe o mouse no item no jogo e aperte ${MY_GEAR_HOTKEY}`}
-        title={`${def.label} vazio — no jogo, mouse sobre a peça e ${MY_GEAR_HOTKEY}`}
+        aria-label={t(`${slotLabel(def.id)}: vazio. Passe o mouse no item no jogo e aperte ${MY_GEAR_HOTKEY}`,
+          `${slotLabel(def.id)}: empty. Hover over the item in game and press ${MY_GEAR_HOTKEY}`)}
+        title={t(`${slotLabel(def.id)} vazio — no jogo, mouse sobre a peça e ${MY_GEAR_HOTKEY}`,
+          `${slotLabel(def.id)} empty — in game, hover over the piece and press ${MY_GEAR_HOTKEY}`)}
       >
-        <span className="gear-slot-label">{def.label}</span>
+        <span className="gear-slot-label">{slotLabel(def.id)}</span>
         <span className="mygear-slot-hint">{MY_GEAR_HOTKEY}</span>
       </div>
     );
@@ -52,7 +60,7 @@ function MySlot({ def, item, catalog, onRemove }) {
     <div
       className={`gear-slot gear-slot-${def.id} gear-rarity-${item.rarity}`}
       tabIndex={0}
-      aria-label={`${tr(def.label)}: ${tr(item.name)}`}
+      aria-label={`${slotLabel(def.id)}: ${tr(item.name)}`}
       title={item.name !== tr(item.name) ? `${tr(item.name)} (${item.name})` : item.name}
     >
       <GearImage iconPath={itemIconPath(item, catalog)} label={item.name} rarity={item.rarity} />
@@ -60,8 +68,9 @@ function MySlot({ def, item, catalog, onRemove }) {
       <button
         type="button"
         className="mygear-remove"
-        title={`Remover ${tr(item.name)} (${tr(def.label)})`}
-        aria-label={`Remover ${def.label}`}
+        title={t(`Remover ${tr(item.name)} (${slotLabel(def.id)})`,
+          `Remove ${tr(item.name)} (${slotLabel(def.id)})`)}
+        aria-label={t(`Remover ${slotLabel(def.id)}`, `Remove ${slotLabel(def.id)}`)}
         onClick={() => onRemove(def.id)}
       >
         ×
@@ -75,7 +84,7 @@ function ComparisonRow({ row }) {
   return (
     <div className={`mygear-compare-row mygear-assess-${assessment.kind}`}>
       <div className="mygear-compare-head">
-        <b>{row.label}</b>
+        <b>{slotLabel(row.slotId)}</b>
         <span className={`mygear-chip mygear-chip-${assessment.kind}`}>{assessment.label}</span>
         {assessment.priority > 0 && (
           <span className="mygear-priority">{priorityLabel(assessment.priority)}</span>
@@ -84,33 +93,33 @@ function ComparisonRow({ row }) {
       <p className="mygear-explanation">{translateText(assessment.explanation)}</p>
       <div className="mygear-compare-items">
         <span>
-          <span className="mygear-compare-who">O seu: </span>
-          {row.mine ? <>{tr(row.mine.name)} <span className="note">({tr(row.mine.baseType)})</span></> : '— nada equipado aqui —'}
+          <span className="mygear-compare-who">{t('O seu: ', 'Yours: ')}</span>
+          {row.mine ? <>{tr(row.mine.name)} <span className="note">({tr(row.mine.baseType)})</span></> : t('— nada equipado aqui —', '— nothing equipped here —')}
         </span>
         <span>
-          <span className="mygear-compare-who">O da build: </span>
+          <span className="mygear-compare-who">{t('O da build: ', "The build's: ")}</span>
           {tr(row.build.name)} <span className="note">({tr(row.build.baseType)})</span>
         </span>
       </div>
       {(row.valuePairs.length > 0 || row.missingMods.length > 0 || row.extraMods.length > 0) && (
         <details className="mygear-detail">
-          <summary>Ver a diferença modificador a modificador</summary>
+          <summary>{t('Ver a diferença modificador a modificador', 'See the difference modifier by modifier')}</summary>
           {row.valuePairs.length > 0 && (
             <ul className="mygear-compare-mods">
               {row.valuePairs.map((pair, i) => (
-                <li key={i}>Você: {translateText(pair.mineLine)} <span className="note">× build: {translateText(pair.buildLine)}</span></li>
+                <li key={i}>{t('Você: ', 'You: ')}{translateText(pair.mineLine)} <span className="note">× build: {translateText(pair.buildLine)}</span></li>
               ))}
             </ul>
           )}
           {row.missingMods.length > 0 && (
             <p className="note mygear-compare-missing">
-              Só o da build tem: {row.missingMods.map((line) => translateText(line)).join(' · ')}
+              {t('Só o da build tem: ', "Only the build's has: ")}{row.missingMods.map((line) => translateText(line)).join(' · ')}
             </p>
           )}
           {row.extraMods.length > 0 && (
             <p className="note mygear-compare-missing">
-              Só o seu tem: {row.extraMods.slice(0, 4).map((line) => translateText(line)).join(' · ')}
-              {row.extraMods.length > 4 ? ` · e mais ${row.extraMods.length - 4}` : ''}
+              {t('Só o seu tem: ', 'Only yours has: ')}{row.extraMods.slice(0, 4).map((line) => translateText(line)).join(' · ')}
+              {row.extraMods.length > 4 ? t(` · e mais ${row.extraMods.length - 4}`, ` · and ${row.extraMods.length - 4} more`) : ''}
             </p>
           )}
         </details>
@@ -133,7 +142,7 @@ function ResistanceBlock({ resistances }) {
     .some((key) => mineAccount.total[key] < cap);
   return (
     <div className="mygear-resistances">
-      <h4 className="build-subtitle">Resistências</h4>
+      <h4 className="build-subtitle">{t('Resistências', 'Resistances')}</h4>
       <div className="mygear-res-layout">
         <div className="mygear-res-bars">
           {Object.keys(RESISTANCE_LABELS).map((key) => {
@@ -151,7 +160,7 @@ function ResistanceBlock({ resistances }) {
                   {buildTotal != null && (
                     <span
                       className="mygear-res-build-mark"
-                      title={`A build soma ${buildTotal} no total`}
+                      title={t(`A build soma ${buildTotal} no total`, `The build adds up to ${buildTotal} in total`)}
                       style={{ left: `${Math.max(0, Math.min(100, (buildTotal / cap) * 100))}%` }}
                     />
                   )}
@@ -159,8 +168,8 @@ function ResistanceBlock({ resistances }) {
                 <span className="mygear-res-value">
                   {mineAccount.effective[key]} / {cap}
                   {capped
-                    ? <span className="mygear-res-capped"> capado{mineAccount.overCap[key] > 0 ? ` (+${mineAccount.overCap[key]} acima)` : ''}</span>
-                    : <span className="note"> · faltam {cap - total}</span>}
+                    ? <span className="mygear-res-capped">{t(' capado', ' capped')}{mineAccount.overCap[key] > 0 ? t(` (+${mineAccount.overCap[key]} acima)`, ` (+${mineAccount.overCap[key]} over)`) : ''}</span>
+                    : <span className="note">{t(` · faltam ${cap - total}`, ` · ${cap - total} short`)}</span>}
                   {buildTotal != null ? <span className="note"> · build: {buildTotal}</span> : null}
                 </span>
               </div>
@@ -170,17 +179,17 @@ function ResistanceBlock({ resistances }) {
         </div>
         {campaignMissing && anyBelowCap && (
           <p className="mygear-res-alert" role="note">
-            Não temos informações sobre os pontos de resistência da campanha —
-            confira se você já pegou todos; eles podem fechar essa diferença.
+            {t('Não temos informações sobre os pontos de resistência da campanha — confira se você já pegou todos; eles podem fechar essa diferença.',
+              'We have no information about the campaign resistance points — check whether you have picked them all up; they may close this gap.')}
           </p>
         )}
       </div>
       <details className="mygear-detail">
-        <summary>Ver a conta parcela a parcela</summary>
+        <summary>{t('Ver a conta parcela a parcela', 'See the account part by part')}</summary>
         <table className="mygear-res-table">
           <thead>
             <tr>
-              <th scope="col">Parcela</th>
+              <th scope="col">{t('Parcela', 'Source')}</th>
               {Object.values(RESISTANCE_LABELS).map((label) => <th key={label} scope="col">{label}</th>)}
             </tr>
           </thead>
@@ -193,7 +202,7 @@ function ResistanceBlock({ resistances }) {
                   <th scope="row">{RESISTANCE_PART_LABELS[partKey]}</th>
                   {Object.keys(RESISTANCE_LABELS).map((key) => (
                     <td key={key}>
-                      {minePart ? minePart[key] : <span className="note">não informado</span>}
+                      {minePart ? minePart[key] : <span className="note">{t('não informado', 'not provided')}</span>}
                       {buildPart && buildPart[key] !== (minePart ? minePart[key] : null)
                         ? <span className="note"> (build: {buildPart[key]})</span> : null}
                     </td>
@@ -202,7 +211,7 @@ function ResistanceBlock({ resistances }) {
               );
             })}
             <tr className="mygear-res-total-row">
-              <th scope="row">Total{mineAccount.partial ? ' (parcial)' : ''}</th>
+              <th scope="row">{t('Total', 'Total')}{mineAccount.partial ? t(' (parcial)', ' (partial)') : ''}</th>
               {Object.keys(RESISTANCE_LABELS).map((key) => (
                 <td key={key}>
                   {mineAccount.total[key]}
@@ -214,19 +223,21 @@ function ResistanceBlock({ resistances }) {
           </tbody>
         </table>
         <p className="note">
-          Equipamento, joias e runas vêm das peças importadas; a árvore e a
-          campanha entram quando o código importado traz os pontos e a
-          configuração de quest, ou pelo checklist do Guia da Campanha.
-          Escolha de campanha sem registro de qual opção foi pega não entra
-          na conta, e parcela sem dado aparece como não informada.
+          {t('Equipamento, joias e runas vêm das peças importadas; a árvore e a campanha entram quando o código importado traz os pontos e a configuração de quest, ou pelo checklist do Guia da Campanha. Escolha de campanha sem registro de qual opção foi pega não entra na conta, e parcela sem dado aparece como não informada.',
+            'Equipment, jewels and runes come from the imported pieces; the tree and the campaign come in when the imported code carries the points and the quest configuration, or through the Campaign Guide checklist. A campaign choice with no record of which option was taken does not enter the account, and a part with no data shows as not provided.')}
           {mineAccount.finalResistances
-            ? ` O total exibido é a resistência final calculada no código importado (${Object.entries(RESISTANCE_LABELS)
+            ? t(` O total exibido é a resistência final calculada no código importado (${Object.entries(RESISTANCE_LABELS)
               .filter(([key]) => mineAccount.finalResistances[key])
               .map(([key, label]) => `${label} ${mineAccount.finalResistances[key].total}`).join(' · ')}),`
               + ' igual ao número do personagem. As parcelas acima são a explicação que dá para montar aqui;'
-              + ' a diferença entre a soma delas e o final vem de fontes que o código não detalha parcela a parcela (árvore, campanha, runas e afins).'
+              + ' a diferença entre a soma delas e o final vem de fontes que o código não detalha parcela a parcela (árvore, campanha, runas e afins).',
+            ` The total shown is the final resistance calculated in the imported code (${Object.entries(RESISTANCE_LABELS)
+              .filter(([key]) => mineAccount.finalResistances[key])
+              .map(([key, label]) => `${label} ${mineAccount.finalResistances[key].total}`).join(' · ')}),`
+              + " the same as your character's number. The parts above are the explanation we can build here;"
+              + ' the difference between their sum and the final comes from sources the code does not break down part by part (tree, campaign, runes and such).')
             : ''}
-          {buildAccount ? ' O traço na barra é o total da build comparada.' : ''}
+          {buildAccount ? t(' O traço na barra é o total da build comparada.', " The mark on the bar is the compared build's total.") : ''}
         </p>
       </details>
     </div>
@@ -330,6 +341,9 @@ export default function MyGearTab({
     } catch (e) { return null; }
   }, []);
 
+  // Idioma atual entra nas dependencias dos textos gerados na logica
+  // (analise/comparacao): trocar de idioma reavalia e traduz na hora.
+  const language = getLanguage();
   const selfAnalysis = useMemo(
     () => (compareSource ? null : analyzeOwnGear(gear, {
       level: gear.level,
@@ -337,7 +351,8 @@ export default function MyGearTab({
       campaign: campaignMine,
       playerResistances: gear.playerResistances || null,
     })),
-    [compareSource, gear, treePart, campaignMine],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [compareSource, gear, treePart, campaignMine, language],
   );
 
   const comparison = useMemo(
@@ -350,7 +365,8 @@ export default function MyGearTab({
         playerResistances: compareBuild.playerResistances || null,
       })
       : null),
-    [gear, compareBuild, compareLevel, treePart, campaignMine],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [gear, compareBuild, compareLevel, treePart, campaignMine, language],
   );
 
   // Encerra qualquer comparacao: ativa, guardada na sessao e o
@@ -373,7 +389,7 @@ export default function MyGearTab({
     if (isCharacterLink(text.trim())) { setPasteError(''); importFromText(text.trim()); return; }
     const parsed = parseGameItemText(text,
       catalog?.items ? [...Object.keys(catalog.items), ...Object.values(ITEM_NAMES_PT)] : []);
-    if (!parsed.ok) { setPasteError(parsed.error); return; }
+    if (!parsed.ok) { setPasteError(parsed.errorI18n || parsed.error); return; }
     const iconPath = catalog ? itemIconPath(parsed.item, catalog) : null;
     if (iconPath) parsed.item = { ...parsed.item, iconPath };
     setPasteError('');
@@ -388,9 +404,11 @@ export default function MyGearTab({
     const detected = detectImportSource(text);
     if (detected.kind === 'unsupported') throw new Error(unsupportedLinkMessage());
     if (detected.kind === 'link' && !detected.direct) {
-      const error = new Error(
+      const error = i18nError(
         `Esse é o link da página do ${detected.label}, e o site não entrega o código direto. `
         + 'Copie o código do Path of Building lá e cole aqui.',
+        `That is the ${detected.label} page link, and the site does not hand over the code directly. `
+        + 'Copy the Path of Building code there and paste it here.',
       );
       error.instructions = detected.instructions || [];
       error.sourceLabel = detected.label;
@@ -401,17 +419,17 @@ export default function MyGearTab({
       const api = typeof window !== 'undefined' ? window.electronAPI : null;
       const fetchLink = api && (api.fetchBuildLink || api.fetchPobbCode);
       if (typeof fetchLink !== 'function') {
-        throw new Error('Buscar link só funciona dentro do app. Cole o código do Path of Building.');
+        throw i18nError('Buscar link só funciona dentro do app. Cole o código do Path of Building.', 'Fetching a link only works inside the app. Paste the Path of Building code.');
       }
       const res = await fetchLink(detected.url);
       const code = typeof res === 'string' ? res : res && res.code;
-      if (!code) throw new Error((res && res.error) || 'Não foi possível buscar esse link.');
+      if (!code) throw (res && res.error) ? new Error(res.error) : i18nError('Não foi possível buscar esse link.', 'Could not fetch that link.');
       build = await decodePobCode(code);
     } else {
       build = detected.kind === 'xml' ? parsePobXml(text) : await decodePobCode(text);
     }
     if (!build?.items?.length) {
-      throw new Error('Esse código veio sem itens. Confira se é o código completo do personagem no Path of Building.');
+      throw i18nError('Esse código veio sem itens. Confira se é o código completo do personagem no Path of Building.', 'That code came with no items. Check that it is the full character code from Path of Building.');
     }
     return { build, detected };
   };
@@ -427,9 +445,10 @@ export default function MyGearTab({
   };
 
   const applyImportedBuild = (build, characterName) => {
-    if (progress.filled > 0 && !window.confirm(
+    if (progress.filled > 0 && !window.confirm(t(
       `Substituir o equipamento atual da liga ${leagueDisplayName(league)} pelo desse personagem? O de outras ligas fica.`,
-    )) return false;
+      `Replace the current gear in the ${leagueDisplayName(league)} league with this character's? Other leagues stay as they are.`,
+    ))) return false;
     // Importar personagem limpa toda consulta anterior: a tela
     // volta para a analise dele com ele mesmo, apenas.
     clearComparison();
@@ -450,26 +469,37 @@ export default function MyGearTab({
   const importCharacterLink = async (detected) => {
     const api = typeof window !== 'undefined' ? window.electronAPI : null;
     if (!api || typeof api.fetchCharacter !== 'function') {
-      throw new Error('Buscar o personagem pelo link só funciona dentro do app. Cole o código do Path of Building.');
+      throw i18nError('Buscar o personagem pelo link só funciona dentro do app. Cole o código do Path of Building.', 'Fetching the character by link only works inside the app. Paste the Path of Building code.');
     }
     // O nome ja veio no link: fica guardado na sessao mesmo se a
     // busca for recusada, para o codigo colado na reserva entrar
     // ja com o nome no titulo, sem a pessoa digitar nada.
     rememberPendingCharacterName(detected);
-    setPobNotice(`Buscando ${detected.characterName}…`);
+    setPobNotice({ pt: `Buscando ${detected.characterName}…`, en: `Fetching ${detected.characterName}…` });
     const res = await api.fetchCharacter(detected.accountName, detected.characterName);
     if (!res || res.error) {
-      throw new Error(((res && res.error)
-        || 'Não consegui buscar esse personagem. Cole aqui o código do Path of Building, que também importa.')
-        + ` O nome ${detected.characterName} já ficou guardado: colando o código aqui, ele entra com o nome.`);
+      // Erro vindo do app (res.error) exibe como veio; o complemento
+      // sobre o nome guardado vai nos dois idiomas.
+      const suffix = {
+        pt: ` O nome ${detected.characterName} já ficou guardado: colando o código aqui, ele entra com o nome.`,
+        en: ` The name ${detected.characterName} is already saved: paste the code here and it comes in with the name.`,
+      };
+      throw (res && res.error)
+        ? Object.assign(new Error(res.error + t(suffix.pt, suffix.en)),
+          { i18n: { pt: res.error + suffix.pt, en: res.error + suffix.en } })
+        : i18nError('Não consegui buscar esse personagem. Cole aqui o código do Path of Building, que também importa.' + suffix.pt,
+          'I could not fetch that character. Paste the Path of Building code here, which also imports.' + suffix.en);
     }
     const build = buildFromGggCharacter(res.items, res.passives);
     if (!build.items.length) {
-      throw new Error('Esse personagem veio sem itens equipados. Confira se é o personagem certo, ou cole aqui o código do Path of Building.');
+      throw i18nError('Esse personagem veio sem itens equipados. Confira se é o personagem certo, ou cole aqui o código do Path of Building.', 'That character came with no equipped items. Check that it is the right character, or paste the Path of Building code here.');
     }
     const applied = applyImportedBuild(build, detected.characterName);
     setPobNotice(applied && build.league && build.league !== league
-      ? `${detected.characterName} é da liga ${build.league}; as peças entraram aqui em ${leagueDisplayName(league)}.`
+      ? {
+        pt: `${detected.characterName} é da liga ${build.league}; as peças entraram aqui em ${leagueDisplayName(league)}.`,
+        en: `${detected.characterName} is in the ${build.league} league; the pieces came in here in ${leagueDisplayName(league)}.`,
+      }
       : '');
   };
 
@@ -496,7 +526,7 @@ export default function MyGearTab({
       setPobNotice('');
     } catch (e) {
       setPobNotice('');
-      setPobError(e.message || 'Não consegui importar. Confira o link ou o código e tente de novo.');
+      setPobError(e.i18n || e.message || { pt: 'Não consegui importar. Confira o link ou o código e tente de novo.', en: 'I could not import it. Check the link or code and try again.' });
       setPobGuide(e.instructions?.length ? e.instructions : null);
     } finally {
       setPobBusy(false);
@@ -523,7 +553,7 @@ export default function MyGearTab({
       setCompareGuide(null);
       setCompareOpen(false);
     } catch (e) {
-      setCompareError(e.message || 'Não consegui ler esse código.');
+      setCompareError(e.i18n || e.message || { pt: 'Não consegui ler esse código.', en: 'I could not read that code.' });
       setCompareGuide(e.instructions?.length
         ? { label: e.sourceLabel || '', instructions: e.instructions }
         : null);
@@ -559,7 +589,7 @@ export default function MyGearTab({
   const compareWithBuildsTab = () => {
     const build = loadActiveBuildGear();
     if (!build?.items?.length) {
-      setValidatorError('Ainda não há build com itens na aba Builds. Escolha uma build com código ou importe uma lá, depois clique aqui de novo — ou importe uma build direto nesta tela.');
+      setValidatorError({ pt: 'Ainda não há build com itens na aba Builds. Escolha uma build com código ou importe uma lá, depois clique aqui de novo — ou importe uma build direto nesta tela.', en: 'There is no build with items in the Builds tab yet. Pick a build with a code or import one there, then click here again — or import a build right on this screen.' });
       return;
     }
     setValidatorError('');
@@ -574,45 +604,41 @@ export default function MyGearTab({
     <div className="tab-panel">
       <div className="tab-topbar">{leaguePicker}</div>
       <p className="tab-description">
-        As peças do seu personagem nesta liga. Por padrão o app analisa só a
-        sua build; comparar com outra é opcional, pelos botões abaixo. O
-        equipamento de cada liga fica separado:
-        o do Hardcore não mistura com o da liga Padrão.
+        {t('As peças do seu personagem nesta liga. Por padrão o app analisa só a sua build; comparar com outra é opcional, pelos botões abaixo. O equipamento de cada liga fica separado: o do Hardcore não mistura com o da liga Padrão.',
+          'Your character pieces in this league. By default the app analyzes only your build; comparing with another one is optional, through the buttons below. Each league gear stays separate: Hardcore gear does not mix with Standard league gear.')}
       </p>
       {message && <p className="stash-message">{message}</p>}
 
       <section className="build-card">
-        <h3>Como importar suas peças</h3>
+        <h3>{t('Como importar suas peças', 'How to import your pieces')}</h3>
         <ol className="mygear-steps">
-          <li>No jogo, abra o inventário e passe o mouse sobre a peça equipada.</li>
-          <li>Aperte <b>{MY_GEAR_HOTKEY}</b>. O app lê a peça e encaixa no espaço certo sozinho.</li>
-          <li>Repita peça por peça. Progresso: <b>{progress.filled} de {progress.total} peças</b>.</li>
+          <li>{t('No jogo, abra o inventário e passe o mouse sobre a peça equipada.', 'In game, open your inventory and hover over the equipped piece.')}</li>
+          <li>{t('Aperte ', 'Press ')}<b>{MY_GEAR_HOTKEY}</b>{t('. O app lê a peça e encaixa no espaço certo sozinho.', '. The app reads the piece and fits it into the right slot by itself.')}</li>
+          <li>{t('Repita peça por peça. Progresso: ', 'Repeat piece by piece. Progress: ')}<b>{t(`${progress.filled} de ${progress.total} peças`, `${progress.filled} of ${progress.total} pieces`)}</b>.</li>
         </ol>
         <p className="note">
-          Sem {MY_GEAR_HOTKEY}? No jogo, mouse sobre o item e <b>Ctrl+C</b>, depois cole aqui
-          (colar já importa):
+          {t(`Sem ${MY_GEAR_HOTKEY}? No jogo, mouse sobre o item e `, `No ${MY_GEAR_HOTKEY}? In game, hover over the item and `)}<b>Ctrl+C</b>{t(', depois cole aqui (colar já importa):', ', then paste it here (pasting imports right away):')}
         </p>
         <textarea
           className="mygear-paste"
           rows={1}
-          placeholder="Cole aqui o texto do item copiado no jogo (Ctrl+C lá, Ctrl+V aqui)"
-          aria-label="Colar texto de item copiado no jogo"
+          placeholder={t('Cole aqui o texto do item copiado no jogo (Ctrl+C lá, Ctrl+V aqui)', 'Paste the item text copied in game here (Ctrl+C there, Ctrl+V here)')}
+          aria-label={t('Colar texto de item copiado no jogo', 'Paste item text copied in game')}
           onPaste={handlePaste}
           onChange={() => {}}
           value=""
         />
-        {pasteError && <p className="mygear-error">{pasteError}</p>}
+        {pasteError && <p className="mygear-error">{msgText(pasteError)}</p>}
         <p className="note">
-          Cole o link do seu personagem no poe.ninja e pronto: o equipamento
-          inteiro entra de uma vez, já com o nome dele. Se preferir, o código
-          do Path of Building também serve, no mesmo campo:
+          {t('Cole o link do seu personagem no poe.ninja e pronto: o equipamento inteiro entra de uma vez, já com o nome dele. Se preferir, o código do Path of Building também serve, no mesmo campo:',
+            'Paste your character link from poe.ninja and done: the whole gear comes in at once, already with its name. If you prefer, the Path of Building code also works, in the same field:')}
         </p>
         <div className="mygear-pob-row">
           <input
             type="text"
             className="mygear-pob-input"
-            placeholder="Link do personagem no poe.ninja (ou código do Path of Building)"
-            aria-label="Link do personagem ou código do meu equipamento"
+            placeholder={t('Link do personagem no poe.ninja (ou código do Path of Building)', 'Character link from poe.ninja (or Path of Building code)')}
+            aria-label={t('Link do personagem ou código do meu equipamento', 'Character link or my gear code')}
             value={pobText}
             onChange={(e) => setPobText(e.target.value)}
             onKeyDown={(e) => {
@@ -634,11 +660,11 @@ export default function MyGearTab({
             }}
           />
           <button type="button" className="build-btn" disabled={pobBusy || !pobText.trim()} onClick={importPob}>
-            {pobBusy ? 'Importando…' : 'Importar como meu equipamento'}
+            {pobBusy ? t('Importando…', 'Importing…') : t('Importar como meu equipamento', 'Import as my gear')}
           </button>
         </div>
-        {pobNotice && <p className="note mygear-pob-notice">{pobNotice}</p>}
-        {pobError && <p className="mygear-error">{pobError}</p>}
+        {pobNotice && <p className="note mygear-pob-notice">{msgText(pobNotice)}</p>}
+        {pobError && <p className="mygear-error">{msgText(pobError)}</p>}
         {pobGuide && (
           <ol className="mygear-steps">
             {pobGuide.map((step, i) => <li key={i}>{step}</li>)}
@@ -649,16 +675,17 @@ export default function MyGearTab({
       <section className="build-card">
         <h3>{gearTitle(gear)} ({progress.filled}/{progress.total})</h3>
         <p className="note mygear-owner">
-          Liga: {leagueDisplayName(league)}
+          {t('Liga: ', 'League: ')}{leagueDisplayName(league)}
           {characterLabel(gear)
             ? <> · {translateText(characterLabel(gear))}</> : null}
           {gear.character?.source === 'importado'
-            ? ' — capturar peça com F8 pede confirmação antes de substituir este setup.'
+            ? t(' — capturar peça com F8 pede confirmação antes de substituir este setup.',
+              ' — capturing a piece with F8 asks for confirmation before replacing this setup.')
             : ''}
         </p>
-        {!catalog && !failed && <p className="build-muted">Carregando imagens do catálogo…</p>}
+        {!catalog && !failed && <p className="build-muted">{t('Carregando imagens do catálogo…', 'Loading catalog images…')}</p>}
         {failed && !catalog && (
-          <p className="build-muted">Sem conexão com o catálogo de imagens: mostrando as peças sem imagem, com a descrição no mouse.</p>
+          <p className="build-muted">{t('Sem conexão com o catálogo de imagens: mostrando as peças sem imagem, com a descrição no mouse.', 'No connection to the image catalog: showing pieces without images, with the description on hover.')}</p>
         )}
         <div className="gear-grid-wrap">
           <div className="gear-grid">
@@ -675,12 +702,12 @@ export default function MyGearTab({
         </div>
         {gear.jewels.length > 0 && (
           <>
-            <h4 className="build-subtitle">Joias</h4>
+            <h4 className="build-subtitle">{t('Joias', 'Jewels')}</h4>
             <div className="gear-jewels">
               {gear.jewels.map((item, i) => (
                 <MySlot
                   key={`${item.name}-${i}`}
-                  def={{ id: 'jewel', label: 'Joia' }}
+                  def={{ id: 'jewel', label: slotLabel('jewel') }}
                   item={item}
                   catalog={catalog}
                   onRemove={() => onRemoveJewel(i)}
@@ -691,8 +718,8 @@ export default function MyGearTab({
         )}
         {progress.filled === 0 && gear.jewels.length === 0 && (
           <p className="build-missing-note">
-            Ainda não há peça nesta liga ({leagueDisplayName(league)}). No jogo, passe o mouse
-            numa peça equipada e aperte {MY_GEAR_HOTKEY} — ela aparece aqui no espaço certo.
+            {t(`Ainda não há peça nesta liga (${leagueDisplayName(league)}). No jogo, passe o mouse numa peça equipada e aperte ${MY_GEAR_HOTKEY} — ela aparece aqui no espaço certo.`,
+              `No pieces in this league yet (${leagueDisplayName(league)}). In game, hover over an equipped piece and press ${MY_GEAR_HOTKEY} — it shows up here in the right slot.`)}
           </p>
         )}
         {(progress.filled > 0 || gear.jewels.length > 0) && (
@@ -701,27 +728,34 @@ export default function MyGearTab({
               type="button"
               className="build-btn build-btn-small"
               onClick={() => {
-                if (window.confirm(`Apagar o equipamento desta liga (${leagueDisplayName(league)})? O de outras ligas fica.`)) { clearComparison(); onClear(); }
+                if (window.confirm(t(`Apagar o equipamento desta liga (${leagueDisplayName(league)})? O de outras ligas fica.`,
+                  `Delete the gear in this league (${leagueDisplayName(league)})? Other leagues stay as they are.`))) { clearComparison(); onClear(); }
               }}
             >
-              Limpar equipamento desta liga
+              {t('Limpar equipamento desta liga', 'Clear gear in this league')}
             </button>
             {gear.updatedAt && (
-              <span className="note"> Última atualização: {new Date(gear.updatedAt).toLocaleString('pt-BR')}.</span>
+              <span className="note">{t(' Última atualização: ', ' Last updated: ')}{new Date(gear.updatedAt).toLocaleString(t('pt-BR', 'en-US'))}.</span>
             )}
           </p>
         )}
       </section>
 
       <section className="build-card">
-        <h3>{compareBuild ? `Comparando com: ${translateText(compareBuild.title || 'Build sem título')}` : 'Análise da sua build'}</h3>
+        <h3>{compareBuild
+          ? t(`Comparando com: ${translateText(compareBuild.title || (compareOrigin === 'manual' ? 'Build colada aqui' : 'Build sem título'))}`,
+            `Comparing with: ${translateText(compareBuild.title) || (compareOrigin === 'manual' ? 'Build pasted here' : 'Untitled build')}`)
+          : t('Análise da sua build', 'Analysis of your build')}</h3>
         <p className="note mygear-compare-source">
           {compareBuild ? (
             compareOrigin === 'manual'
-              ? 'Build que você importou aqui nesta tela. A aba Builds continua do mesmo jeito lá.'
-              : 'Build puxada da aba Builds porque você clicou para comparar.'
+              ? t('Build que você importou aqui nesta tela. A aba Builds continua do mesmo jeito lá.',
+                'Build you imported right here on this screen. The Builds tab stays exactly as it was there.')
+              : t('Build puxada da aba Builds porque você clicou para comparar.',
+                'Build pulled from the Builds tab because you clicked to compare.')
           ) : (
-            'Por padrão, o app olha só para o seu equipamento e compara sua build com ela mesma, pela faixa do seu nível. Nada da aba Builds entra aqui sem você pedir.'
+            t('Por padrão, o app olha só para o seu equipamento e compara sua build com ela mesma, pela faixa do seu nível. Nada da aba Builds entra aqui sem você pedir.',
+              'By default, the app looks only at your gear and compares your build with itself, by your level range. Nothing from the Builds tab comes in here unless you ask.')
           )}
         </p>
         <div className="mygear-compare-actions">
@@ -729,50 +763,45 @@ export default function MyGearTab({
             <button
               type="button"
               className="build-btn build-btn-small"
-              title="Voltar a olhar só para o seu equipamento, sem build de comparação"
+              title={t('Voltar a olhar só para o seu equipamento, sem build de comparação', 'Go back to looking only at your gear, with no comparison build')}
               onClick={backToSelfAnalysis}
             >
-              Voltar para análise da sua build
+              {t('Voltar para análise da sua build', 'Back to analyzing your build')}
             </button>
           )}
           {compareOrigin !== 'validator' && (
             <button
               type="button"
               className="build-btn build-btn-small"
-              title="Puxar a build selecionada ou importada na aba Builds e comparar peça a peça"
+              title={t('Puxar a build selecionada ou importada na aba Builds e comparar peça a peça', 'Pull the build selected or imported in the Builds tab and compare piece by piece')}
               onClick={compareWithBuildsTab}
             >
-              Comparar com a build da aba Builds
+              {t('Comparar com a build da aba Builds', 'Compare with the Builds tab build')}
             </button>
           )}
           <button
             type="button"
             className="build-btn build-btn-small"
             aria-expanded={compareOpen}
-            title="Importar código ou link de outra build para comparar só nesta tela, sem mexer em Builds"
+            title={t('Importar código ou link de outra build para comparar só nesta tela, sem mexer em Builds', 'Import a code or link from another build to compare only on this screen, without touching Builds')}
             onClick={() => setCompareOpen((open) => !open)}
           >
-            {compareOpen ? 'Fechar' : 'Comparar com outra build'}
+            {compareOpen ? t('Fechar', 'Close') : t('Comparar com outra build', 'Compare with another build')}
           </button>
         </div>
-        {validatorError && <p className="build-missing-note">{validatorError}</p>}
+        {validatorError && <p className="build-missing-note">{msgText(validatorError)}</p>}
         {compareOpen && (
           <div className="mygear-compare-import">
             <p className="note">
-              Cole o código ou o link da build que você quer comparar aqui
-              (Path of Building, pobb.in, Maxroll ou poe.ninja; link de guia
-              do Mobalytics mostra onde copiar o código). Colar só preenche
-              o campo: nada muda até você clicar em “Importar e comparar”.
-              Ao confirmar, a análise própria sai e entra a comparação só
-              nesta tela — a build selecionada em Builds continua do mesmo
-              jeito lá.
+              {t('Cole o código ou o link da build que você quer comparar aqui (Path of Building, pobb.in, Maxroll ou poe.ninja; link de guia do Mobalytics mostra onde copiar o código). Colar só preenche o campo: nada muda até você clicar em “Importar e comparar”. Ao confirmar, a análise própria sai e entra a comparação só nesta tela — a build selecionada em Builds continua do mesmo jeito lá.',
+                'Paste the code or link of the build you want to compare here (Path of Building, pobb.in, Maxroll or poe.ninja; a Mobalytics guide link shows where to copy the code). Pasting only fills the field: nothing changes until you click “Import and compare”. On confirming, your own analysis goes away and the comparison comes in only on this screen — the build selected in Builds stays exactly as it was there.')}
             </p>
             <div className="mygear-pob-row">
               <input
                 type="text"
                 className="mygear-pob-input"
-                placeholder="Código do Path of Building ou link (pobb.in, Maxroll, poe.ninja)"
-                aria-label="Código ou link da build de comparação"
+                placeholder={t('Código do Path of Building ou link (pobb.in, Maxroll, poe.ninja)', 'Path of Building code or link (pobb.in, Maxroll, poe.ninja)')}
+                aria-label={t('Código ou link da build de comparação', 'Comparison build code or link')}
                 value={compareText}
                 onChange={(e) => setCompareText(e.target.value)}
                 onPaste={handleComparePaste}
@@ -783,13 +812,13 @@ export default function MyGearTab({
                 disabled={compareBusy || !compareText.trim()}
                 onClick={() => importCompareBuild()}
               >
-                {compareBusy ? 'Importando…' : 'Importar e comparar'}
+                {compareBusy ? t('Importando…', 'Importing…') : t('Importar e comparar', 'Import and compare')}
               </button>
             </div>
             {compareText.trim() && !compareBusy && (
               <p className="note">
-                Pronto para importar. Ao clicar em “Importar e comparar”, a
-                tela passa a comparar com essa build.
+                {t('Pronto para importar. Ao clicar em “Importar e comparar”, a tela passa a comparar com essa build.',
+                  'Ready to import. When you click “Import and compare”, the screen switches to comparing with that build.')}
               </p>
             )}
             {compareGuide && (
@@ -799,20 +828,20 @@ export default function MyGearTab({
             )}
           </div>
         )}
-        {compareError && <p className="mygear-error">{compareError}</p>}
+        {compareError && <p className="mygear-error">{msgText(compareError)}</p>}
 
         {!compareBuild && selfAnalysis && (
           <div className="mygear-self">
             <div className="mygear-self-head">
               <label className="mygear-level-field">
-                Seu nível
+                {t('Seu nível', 'Your level')}
                 <input
                   type="number"
                   min="1"
                   max="100"
                   inputMode="numeric"
-                  placeholder="Ex.: 49"
-                  aria-label="Seu nível para a análise da sua build"
+                  placeholder={t('Ex.: 49', 'E.g. 49')}
+                  aria-label={t('Seu nível para a análise da sua build', 'Your level for analyzing your build')}
                   value={gear.level ?? ''}
                   onChange={(e) => {
                     const value = e.target.value === '' ? null : Number(e.target.value);
@@ -823,17 +852,17 @@ export default function MyGearTab({
               <p className="note">{selfAnalysis.referenceNote}</p>
             </div>
             {progress.filled > 0 && (
-              <div className="mygear-self-metrics" aria-label="Resumo dos seus itens">
-                <span>Vida nos itens <b>{selfAnalysis.metrics.life}</b></span>
-                <span>Escudo de Energia <b>{selfAnalysis.metrics.energyShield}</b></span>
-                <span>Mana <b>{selfAnalysis.metrics.mana}</b></span>
-                <span>Espírito <b>{selfAnalysis.metrics.spirit}</b></span>
-                <span>Dano de feitiço <b>{selfAnalysis.metrics.spellDamage}%</b></span>
-                <span>Dano físico <b>{selfAnalysis.metrics.physicalDamage}%</b></span>
+              <div className="mygear-self-metrics" aria-label={t('Resumo dos seus itens', 'Summary of your items')}>
+                <span>{t('Vida nos itens', 'Life on items')} <b>{selfAnalysis.metrics.life}</b></span>
+                <span>{t('Escudo de Energia', 'Energy Shield')} <b>{selfAnalysis.metrics.energyShield}</b></span>
+                <span>{t('Mana', 'Mana')} <b>{selfAnalysis.metrics.mana}</b></span>
+                <span>{t('Espírito', 'Spirit')} <b>{selfAnalysis.metrics.spirit}</b></span>
+                <span>{t('Dano de feitiço', 'Spell damage')} <b>{selfAnalysis.metrics.spellDamage}%</b></span>
+                <span>{t('Dano físico', 'Physical damage')} <b>{selfAnalysis.metrics.physicalDamage}%</b></span>
                 {selfAnalysis.metrics.weaponPhysicalAverage != null && (
-                  <span>Arma física média <b>{selfAnalysis.metrics.weaponPhysicalAverage}</b></span>
+                  <span>{t('Arma física média', 'Average weapon physical damage')} <b>{selfAnalysis.metrics.weaponPhysicalAverage}</b></span>
                 )}
-                <span>Velocidade nas botas <b>{selfAnalysis.metrics.movementSpeed}%</b></span>
+                <span>{t('Velocidade nas botas', 'Movement speed on boots')} <b>{selfAnalysis.metrics.movementSpeed}%</b></span>
               </div>
             )}
             {progress.filled > 0 && <ResistanceBlock resistances={selfAnalysis.resistances} />}
@@ -850,45 +879,46 @@ export default function MyGearTab({
 
         {compareBuild && (!comparison || comparison.summary.total === 0 ? (
           <p className="build-missing-note">
-            Essa build veio sem peças comparáveis. Volte para a análise da
-            sua build ou importe outra build com itens.
+            {t('Essa build veio sem peças comparáveis. Volte para a análise da sua build ou importe outra build com itens.',
+              'That build came with no comparable pieces. Go back to analyzing your build or import another build with items.')}
           </p>
         ) : (
           <>
             <p>
-              <b>{comparison.summary.equalOrBetter}</b> peça(s) igual ou melhor que a build ·{' '}
-              <b>{comparison.summary.similar}</b> parecida(s) ·{' '}
-              <b>{comparison.summary.below}</b> abaixo ·{' '}
-              <b>{comparison.summary.missing}</b> faltando
-              {' '}(de {comparison.summary.total} que a build usa).
+              <b>{comparison.summary.equalOrBetter}</b>{t(' peça(s) igual ou melhor que a build · ', ' piece(s) equal to or better than the build · ')}
+              <b>{comparison.summary.similar}</b>{t(' parecida(s) · ', ' similar · ')}
+              <b>{comparison.summary.below}</b>{t(' abaixo · ', ' below · ')}
+              <b>{comparison.summary.missing}</b>{t(' faltando', ' missing')}
+              {t(` (de ${comparison.summary.total} que a build usa).`, ` (of ${comparison.summary.total} the build uses).`)}
               {comparison.level
-                ? ` Comparando no nível ${comparison.level}${compareBuild.level ? (compareOrigin === 'manual' ? ', o da build que você importou aqui' : ', informado em Builds') : ', o seu nível informado aqui'}.`
+                ? t(` Comparando no nível ${comparison.level}${compareBuild.level ? (compareOrigin === 'manual' ? ', o da build que você importou aqui' : ', informado em Builds') : ', o seu nível informado aqui'}.`,
+                  ` Comparing at level ${comparison.level}${compareBuild.level ? (compareOrigin === 'manual' ? ', from the build you imported here' : ', entered in Builds') : ', your level entered here'}.`)
                 : ''}
             </p>
             <ResistanceBlock resistances={comparison.resistances} />
             {priorityTableRows(comparison).length > 0 ? (
               <div className="mygear-priority-table-wrap">
                 <div className="mygear-priority-head">
-                  <h4 className="build-subtitle">Próximas melhorias</h4>
+                  <h4 className="build-subtitle">{t('Próximas melhorias', 'Next upgrades')}</h4>
                   <button
                     type="button"
                     className="build-btn build-btn-small mygear-sort-btn"
                     aria-pressed={priorityAsc}
                     title={priorityAsc
-                      ? 'Mostrando da menos crítica para a mais crítica. Clique para voltar à mais crítica primeiro'
-                      : 'Mostrando da mais crítica para a menos crítica. Clique para inverter a ordem'}
+                      ? t('Mostrando da menos crítica para a mais crítica. Clique para voltar à mais crítica primeiro', 'Showing least critical to most critical. Click to go back to most critical first')
+                      : t('Mostrando da mais crítica para a menos crítica. Clique para inverter a ordem', 'Showing most critical to least critical. Click to reverse the order')}
                     onClick={() => setPriorityAsc((asc) => !asc)}
                   >
-                    Prioridade {priorityAsc ? '↑ menos crítica primeiro' : '↓ mais crítica primeiro'}
+                    {priorityAsc ? t('Prioridade ↑ menos crítica primeiro', 'Priority ↑ least critical first') : t('Prioridade ↓ mais crítica primeiro', 'Priority ↓ most critical first')}
                   </button>
                 </div>
                 <div className="mygear-table-scroll">
                   <table className="mygear-priority-table">
                     <thead>
                       <tr>
-                        <th scope="col">O que resolver</th>
-                        <th scope="col">Como resolver</th>
-                        <th scope="col">Prioridade</th>
+                        <th scope="col">{t('O que resolver', 'What to fix')}</th>
+                        <th scope="col">{t('Como resolver', 'How to fix it')}</th>
+                        <th scope="col">{t('Prioridade', 'Priority')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -908,7 +938,7 @@ export default function MyGearTab({
                 </div>
               </div>
             ) : (
-              <p className="note">Nenhuma peça para corrigir: tudo igual ou melhor que a build nos modificadores comparáveis.</p>
+              <p className="note">{t('Nenhuma peça para corrigir: tudo igual ou melhor que a build nos modificadores comparáveis.', 'No pieces to fix: everything is equal to or better than the build on the comparable modifiers.')}</p>
             )}
             <div className="mygear-compare">
               {comparison.rows.map((row) => <ComparisonRow key={row.slotId} row={row} />)}
@@ -920,20 +950,18 @@ export default function MyGearTab({
         <div className="mygear-modal-backdrop" role="presentation">
           <div className="mygear-modal" role="alertdialog" aria-modal="true"
             aria-labelledby="mygear-modal-title" aria-describedby="mygear-modal-text">
-            <h3 id="mygear-modal-title">Tem certeza que deseja substituir a configuração atual?</h3>
+            <h3 id="mygear-modal-title">{t('Tem certeza que deseja substituir a configuração atual?', 'Are you sure you want to replace the current setup?')}</h3>
             <p id="mygear-modal-text">
-              O equipamento atual é de <b>{translateText(characterLabel(gear, true) || 'personagem importado')}</b>.
-              Se confirmar, esse setup inteiro é limpo e entra só a peça
-              capturada (<b>{tr(pendingCapture.parsed.item.name)}</b>), como um
-              novo setup capturado no jogo. Se cancelar, nada muda.
+              {t('O equipamento atual é de ', 'The current gear belongs to ')}<b>{translateText(characterLabel(gear, true) || t('personagem importado', 'imported character'))}</b>
+              {t('. Se confirmar, esse setup inteiro é limpo e entra só a peça capturada (', '. If you confirm, this whole setup is cleared and only the captured piece comes in (')}<b>{tr(pendingCapture.parsed.item.name)}</b>{t('), como um novo setup capturado no jogo. Se cancelar, nada muda.', '), as a new setup captured in game. If you cancel, nothing changes.')}
             </p>
             <div className="mygear-modal-actions">
               <button type="button" className="build-btn" onClick={onCancelPendingCapture}>
-                Cancelar, manter atual
+                {t('Cancelar, manter atual', 'Cancel, keep current')}
               </button>
               <button type="button" className="build-btn build-btn-primary" autoFocus
                 onClick={() => { clearComparison(); onConfirmPendingCapture(); }}>
-                Sim, substituir
+                {t('Sim, substituir', 'Yes, replace')}
               </button>
             </div>
           </div>
@@ -941,10 +969,11 @@ export default function MyGearTab({
       )}
       <SourcesToggle>
         <p className="build-muted gear-attribution">
-          Imagens: Grinding Gear Games, via catálogo público RePoE, baixadas em
-          tempo de uso com cache. Passe o mouse numa peça para ver a descrição completa.
+          {t('Imagens: Grinding Gear Games, via catálogo público RePoE, baixadas em tempo de uso com cache. Passe o mouse numa peça para ver a descrição completa.',
+            'Images: Grinding Gear Games, via the public RePoE catalog, downloaded at runtime with cache. Hover over a piece to see its full description.')}
         </p>
-        <p className="build-muted gear-attribution">{TRANSLATION_NOTE}</p>
+        <p className="build-muted gear-attribution">{t(TRANSLATION_NOTE,
+          'Game names in English, as in the original game client. Hardcore and Solo Self-Found stay as they are; proper names (Xesht, Kulemak, Ailith) too. Search accepts names in Portuguese and English.')}</p>
         <ul className="build-references">
           {TRANSLATION_SOURCES.map((source) => (
             <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.label}</a></li>

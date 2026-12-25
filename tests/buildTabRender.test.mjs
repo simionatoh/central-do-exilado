@@ -98,7 +98,7 @@ test('sugestoes respeitam os 3 filtros: exata, mensagem honesta e mais proximas'
   // SSR nao roda efeitos (refs nao carregam); confere a fiacao no fonte.
   const jsx = fs.readFileSync(path.join(root, 'src/BuildValidatorTab.jsx'), 'utf8');
   assert.match(jsx, /suggestionResult\.exact\.length > 0/);
-  assert.match(jsx, /Builds para /);
+  assert.match(jsx, /t\('Builds para', 'Builds for'\)/);
   assert.match(jsx, /Não encontramos nenhuma build de referência de/);
   assert.match(jsx, /pode não existir/);
   assert.match(jsx, /O que há de mais próximo do seu filtro/);
@@ -155,13 +155,13 @@ test('build importada ativa: sem erros/avisos, sem comparacao com sugerida, sem 
   // Validacao da importada roda sem referencias: nada de similaridade/populares.
   assert.match(jsx, /validateBuild\(build, effectiveSpecIndex, treeIndex, importedActive \? \[\] : refs\)/);
   // Secao do iniciante/sugestoes escondida com importada ativa.
-  assert.match(jsx, /\{!importedActive && \(\s*<>\s*<h3 className="build-subtitle">Sou iniciante/);
+  assert.match(jsx, /\{!importedActive && \(\s*<>\s*<h3 className="build-subtitle">\{t\(\'Sou iniciante/);
   // Erros/avisos e "nenhum problema" nao aparecem para importada.
   assert.match(jsx, /\{!importedActive && issueGroups\.length > 0 && \(/);
   assert.match(jsx, /\{!importedActive && issueGroups\.length === 0 && \(/);
   assert.match(jsx, /\{!importedActive && !guideOnlySelected && result && result\.error &&/);
   // Card de similaridade so no modo iniciante.
-  assert.match(jsx, /\{!importedActive && \(\s*<div className="build-point-card">\s*<span className="build-point-label">Similaridade/);
+  assert.match(jsx, /\{!importedActive && \(\s*<div className="build-point-card">\s*<span className=\"build-point-label\">\{t\('Similaridade', 'Similarity'\)\}/);
   assert.match(jsx, /\{!importedActive && hasTreeContent && build && result && !result\.error && \(/);
   // Arvore simplificada: sem destaque de popular/futuro/sem referencia;
   // unico proximo passo e o proximo notavel — na importada, o da
@@ -187,7 +187,7 @@ test('referencia so-guia (Amazon): card enxuto, painel unico, nada embaixo', () 
   assert.doesNotMatch(jsx, />\s*Abrir guia\s*</);
   assert.equal((jsx.match(/Abrir o guia/g) || []).length, 2); // botao + explicacao
   // Painel unico: aviso curto, skills da fase, botoes e explicacao do importar.
-  assert.match(jsx, /Guia selecionado: \{translateText\(guidePanel\.title\)\}/);
+  assert.match(jsx, /t\('Guia selecionado:', 'Selected guide:'\)\} \{translateText\(guidePanel\.title\)\}/);
   assert.match(jsx, /guidePanel\.message/);
   assert.match(jsx, /Habilidades da sua fase/);
   assert.match(jsx, /Importar a build/);
@@ -232,7 +232,7 @@ test('importar pelo painel do guia: um clique, campo limpo, sem importar duas ve
   assert.match(jsx, /setGuideImportText\(text\);/);
   // Com link publico (Witchhunter): um clique importa direto, com estado.
   assert.match(jsx, /if \(guidePanel\.pobUrl\) \{\r?\n      importBuild\(guidePanel\.pobUrl, \{ guidePanel: true \}\);/);
-  assert.match(jsx, /importing \? 'Importando…' : 'Importar a build'/);
+  assert.match(jsx, /importing \? t\('Importando…', 'Importing…'\) : t\('Importar a build', 'Import the build'\)/);
   // Sem link (Amazon): passo unico no painel, campo vazio focado,
   // colar ja importa; botao so como reserva discreta.
   assert.match(jsx, /setGuideImportOpen\(true\);/);

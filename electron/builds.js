@@ -37,6 +37,14 @@ const path = require('path');
 const fs = require('fs');
 const { touchCacheFile } = require('./cacheCleanup');
 
+// Idioma ativo da interface: o preload avisa o main a partir do
+// localStorage da tela (central_idioma) e ele guarda em
+// global.__centralLanguage. Padrao portugues (testes em node e
+// qualquer falha do aviso). t(pt, en) espelha o t() de src/i18n.mjs,
+// que nao e importavel aqui (CommonJS x ESM).
+const idiomaAtual = () => (global.__centralLanguage === 'en' ? 'en' : 'pt');
+const t = (pt, en) => (idiomaAtual() === 'en' ? en : pt);
+
 const TREE_URL = 'https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/data.json';
 const ASSETS_BASE_URL = 'https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/assets/';
 const ART_TIMEOUT_MS = 30000;
@@ -252,8 +260,12 @@ async function getTree() {
       return { ...cache.tree, fetchedAt: cache.fetchedAt, fromCache: true, stale: true };
     }
     return {
-      error: 'Não foi possível baixar a árvore de passivas do PoE2. '
-        + 'Verifique sua conexão com a internet e tente de novo.',
+      error: t(
+        'Não foi possível baixar a árvore de passivas do PoE2. '
+          + 'Verifique sua conexão com a internet e tente de novo.',
+        'Could not download the PoE2 passive tree. '
+          + 'Check your internet connection and try again.',
+      ),
     };
   }
 }
@@ -318,9 +330,14 @@ async function fetchPobLink(rawUrl) {
   const share = pobb ? { label: 'pobb.in', hosts: ['pobb.in'], urls: pobb } : shareLinkRawUrls(rawUrl);
   if (!share) {
     return {
-      error: 'Link inválido: cole um link do pobb.in, do Maxroll '
-        + '(maxroll.gg/poe2/pob/…), do poe.ninja (poe.ninja/poe2/pob/…) '
-        + 'ou o código do Path of Building.',
+      error: t(
+        'Link inválido: cole um link do pobb.in, do Maxroll '
+          + '(maxroll.gg/poe2/pob/…), do poe.ninja (poe.ninja/poe2/pob/…) '
+          + 'ou o código do Path of Building.',
+        'Invalid link: paste a pobb.in link, a Maxroll link '
+          + '(maxroll.gg/poe2/pob/…), a poe.ninja link (poe.ninja/poe2/pob/…) '
+          + 'or the Path of Building code.',
+      ),
     };
   }
   for (const url of share.urls) {
@@ -342,9 +359,14 @@ async function fetchPobLink(rawUrl) {
     }
   }
   return {
-    error: `Não foi possível buscar a build nesse link do ${share.label}. `
-      + 'Confira se o link está certo e se você está conectado à internet, '
-      + 'ou cole o código do Path of Building diretamente.',
+    error: t(
+      `Não foi possível buscar a build nesse link do ${share.label}. `
+        + 'Confira se o link está certo e se você está conectado à internet, '
+        + 'ou cole o código do Path of Building diretamente.',
+      `Could not fetch the build from that ${share.label} link. `
+        + 'Check that the link is right and that you are connected to the internet, '
+        + 'or paste the Path of Building code directly.',
+    ),
   };
 }
 
@@ -618,23 +640,43 @@ function characterUrls(accountName, characterName) {
 // privacidade quando a propria resposta diz isso ('private').
 function characterError(status) {
   if (status === 'private') {
-    return 'Esse perfil está privado na fonte oficial do jogo. '
-      + 'No site do Path of Exile, em privacidade da conta, deixe a aba de '
-      + 'personagens pública e cole o link de novo — ou cole aqui o código '
-      + 'do Path of Building, que também importa.';
+    return t(
+      'Esse perfil está privado na fonte oficial do jogo. '
+        + 'No site do Path of Exile, em privacidade da conta, deixe a aba de '
+        + 'personagens pública e cole o link de novo — ou cole aqui o código '
+        + 'do Path of Building, que também importa.',
+      'That profile is private in the official game source. '
+        + 'On the Path of Exile website, under account privacy, set the characters tab '
+        + 'to public and paste the link again — or paste the Path of Building code '
+        + 'here, which also imports.',
+    );
   }
   if (status === 403 || status === 401) {
-    return 'A fonte oficial do jogo recusou a consulta desse personagem. '
-      + 'Isso não quer dizer que seu perfil esteja privado: hoje ela só '
-      + 'entrega o personagem para quem entra com a própria conta. '
-      + 'Cole aqui o código do Path of Building, que importa do mesmo jeito.';
+    return t(
+      'A fonte oficial do jogo recusou a consulta desse personagem. '
+        + 'Isso não quer dizer que seu perfil esteja privado: hoje ela só '
+        + 'entrega o personagem para quem entra com a própria conta. '
+        + 'Cole aqui o código do Path of Building, que importa do mesmo jeito.',
+      'The official game source refused the lookup for that character. '
+        + 'That does not mean your profile is private: today it only '
+        + 'hands the character over to whoever logs in with their own account. '
+        + 'Paste the Path of Building code here, which imports just the same.',
+    );
   }
   if (status === 404) {
-    return 'Não encontrei esse personagem nessa conta. Confira se o link é '
-      + 'da página do personagem certo, ou cole aqui o código do Path of Building.';
+    return t(
+      'Não encontrei esse personagem nessa conta. Confira se o link é '
+        + 'da página do personagem certo, ou cole aqui o código do Path of Building.',
+      'I did not find that character on that account. Check that the link is '
+        + 'to the right character page, or paste the Path of Building code here.',
+    );
   }
-  return 'A busca do personagem falhou agora. Confira sua conexão com a '
-    + 'internet e cole o link de novo — ou cole aqui o código do Path of Building.';
+  return t(
+    'A busca do personagem falhou agora. Confira sua conexão com a '
+      + 'internet e cole o link de novo — ou cole aqui o código do Path of Building.',
+    'The character lookup failed just now. Check your internet '
+      + 'connection and paste the link again — or paste the Path of Building code here.',
+  );
 }
 
 async function fetchCharacterJson(url) {
@@ -673,8 +715,12 @@ async function fetchCharacterJson(url) {
 async function fetchCharacter(accountName, characterName) {
   const urls = characterUrls(accountName, characterName);
   if (!urls) {
-    return { error: 'Esse link não traz conta e personagem reconhecíveis. '
-      + 'Cole o link da página do personagem no poe.ninja, ou o código do Path of Building.' };
+    return { error: t(
+      'Esse link não traz conta e personagem reconhecíveis. '
+        + 'Cole o link da página do personagem no poe.ninja, ou o código do Path of Building.',
+      'That link does not carry a recognizable account and character. '
+        + 'Paste the link to the character page on poe.ninja, or the Path of Building code.',
+    ) };
   }
   try {
     const items = await fetchCharacterJson(urls.items);
@@ -720,4 +766,6 @@ module.exports = {
   gearImagePath,
   getGearCatalog,
   getGearImage,
+  t,
+  idiomaAtual,
 };

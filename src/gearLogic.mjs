@@ -4,6 +4,7 @@
 // nada de arte embutida). Interface em pt-BR, nomes do jogo em ingles.
 
 import { ITEM_NAMES_PT } from './i18nGameData.mjs';
+import { t } from './i18n.mjs';
 
 // Limpa marcacao do jogo: [Slow|Slowing] -> Slowing, [Glory] -> Glory,
 // <underline>{...} e {crafted} somem.
@@ -183,30 +184,36 @@ export function dedupeAffixes(item) {
   return out;
 }
 
+// Getters: rotulo lido na exibicao, acompanha a troca de idioma.
 export const RARITY_LABELS = {
-  normal: 'Normal', magic: 'Mágico', rare: 'Raro', unique: 'Único', gem: 'Gema', currency: 'Moeda',
+  get normal() { return t('Normal', 'Normal'); },
+  get magic() { return t('Mágico', 'Magic'); },
+  get rare() { return t('Raro', 'Rare'); },
+  get unique() { return t('Único', 'Unique'); },
+  get gem() { return t('Gema', 'Gem'); },
+  get currency() { return t('Moeda', 'Currency'); },
 };
 
 // Grade de slots reconhecivel (como no jogo/poe.ninja). `match` casa o nome
 // do slot como vem no PoB; o primeiro item que casa ocupa o slot.
 export const GEAR_SLOTS = [
-  { id: 'weapon1', label: 'Arma 1', match: /^Weapon 1$/i },
-  { id: 'helmet', label: 'Elmo', match: /^Helmet$/i },
-  { id: 'amulet', label: 'Amuleto', match: /^Amulet$/i },
-  { id: 'weapon2', label: 'Arma 2', match: /^Weapon 2$/i },
-  { id: 'body', label: 'Armadura de Corpo', match: /^Body Armour$/i },
-  { id: 'ring1', label: 'Anel 1', match: /^Ring 1$/i },
-  { id: 'gloves', label: 'Luvas', match: /^Gloves$/i },
-  { id: 'ring2', label: 'Anel 2', match: /^Ring 2$/i },
-  { id: 'boots', label: 'Botas', match: /^Boots$/i },
-  { id: 'belt', label: 'Cinto', match: /^Belt$/i },
-  { id: 'charm1', label: 'Patuá 1', match: /^Charm 1$/i },
-  { id: 'charm2', label: 'Patuá 2', match: /^Charm 2$/i },
-  { id: 'charm3', label: 'Patuá 3', match: /^Charm 3$/i },
-  { id: 'flask1', label: 'Frasco 1', match: /^Flask 1$/i },
-  { id: 'flask2', label: 'Frasco 2', match: /^Flask 2$/i },
-  { id: 'weapon1swap', label: 'Arma 1 (reserva)', match: /^Weapon 1 Swap$/i },
-  { id: 'weapon2swap', label: 'Arma 2 (reserva)', match: /^Weapon 2 Swap$/i },
+  { id: 'weapon1', get label() { return t('Arma 1', 'Weapon 1'); }, match: /^Weapon 1$/i },
+  { id: 'helmet', get label() { return t('Elmo', 'Helmet'); }, match: /^Helmet$/i },
+  { id: 'amulet', get label() { return t('Amuleto', 'Amulet'); }, match: /^Amulet$/i },
+  { id: 'weapon2', get label() { return t('Arma 2', 'Weapon 2'); }, match: /^Weapon 2$/i },
+  { id: 'body', get label() { return t('Armadura de Corpo', 'Body Armour'); }, match: /^Body Armour$/i },
+  { id: 'ring1', get label() { return t('Anel 1', 'Ring 1'); }, match: /^Ring 1$/i },
+  { id: 'gloves', get label() { return t('Luvas', 'Gloves'); }, match: /^Gloves$/i },
+  { id: 'ring2', get label() { return t('Anel 2', 'Ring 2'); }, match: /^Ring 2$/i },
+  { id: 'boots', get label() { return t('Botas', 'Boots'); }, match: /^Boots$/i },
+  { id: 'belt', get label() { return t('Cinto', 'Belt'); }, match: /^Belt$/i },
+  { id: 'charm1', get label() { return t('Patuá 1', 'Charm 1'); }, match: /^Charm 1$/i },
+  { id: 'charm2', get label() { return t('Patuá 2', 'Charm 2'); }, match: /^Charm 2$/i },
+  { id: 'charm3', get label() { return t('Patuá 3', 'Charm 3'); }, match: /^Charm 3$/i },
+  { id: 'flask1', get label() { return t('Frasco 1', 'Flask 1'); }, match: /^Flask 1$/i },
+  { id: 'flask2', get label() { return t('Frasco 2', 'Flask 2'); }, match: /^Flask 2$/i },
+  { id: 'weapon1swap', get label() { return t('Arma 1 (reserva)', 'Weapon 1 (swap)'); }, match: /^Weapon 1 Swap$/i },
+  { id: 'weapon2swap', get label() { return t('Arma 2 (reserva)', 'Weapon 2 (swap)'); }, match: /^Weapon 2 Swap$/i },
 ];
 
 // Monta a visao de equipamentos: slots da grade posicional (com item ou
@@ -220,7 +227,11 @@ export function gearView(items) {
   const slots = GEAR_SLOTS.map((def) => {
     const item = parsed.find((candidate, i) => !used.has(i) && def.match.test(candidate.slot || ''));
     if (item) used.add(parsed.indexOf(item));
-    return { ...def, item: item || null };
+    // label como getter: a grade pode ficar montada enquanto o
+    // idioma troca; o rotulo reavalia na exibicao.
+    const slot = { ...def, item: item || null };
+    Object.defineProperty(slot, 'label', { enumerable: true, get: () => def.label });
+    return slot;
   });
   const rest = parsed.filter((_, i) => !used.has(i));
   const isJewel = (item) => /jewel/i.test(item.slot || '')
@@ -409,16 +420,25 @@ export function missingGearNote(build, origin = 'imported') {
   if (hasItems && hasSkills) return null;
   if (!hasItems && !hasSkills) {
     return origin === 'reference'
-      ? 'O código desta build de referência veio sem informações de itens e '
-        + 'gemas, por isso a aba Habilidades e Equipamentos não aparece aqui.'
-      : 'Esta build veio sem informações de itens e gemas, por isso a aba '
-        + 'Habilidades e Equipamentos não aparece aqui. Se o guia tiver um código '
-        + 'completo da build, importe ele para ver os itens e as gemas nesta tela.';
+      ? t('O código desta build de referência veio sem informações de itens e '
+          + 'gemas, por isso a aba Habilidades e Equipamentos não aparece aqui.',
+        'The code for this reference build came with no item or gem '
+          + 'information, so the Skills and Gear tab does not show here.')
+      : t('Esta build veio sem informações de itens e gemas, por isso a aba '
+          + 'Habilidades e Equipamentos não aparece aqui. Se o guia tiver um código '
+          + 'completo da build, importe ele para ver os itens e as gemas nesta tela.',
+        'This build came with no item or gem information, so the Skills '
+          + 'and Gear tab does not show here. If the guide has a complete build code, '
+          + 'import it to see the items and gems on this screen.');
   }
   if (hasItems) {
-    return 'Esta build veio com os itens, mas sem as gemas de habilidade. '
-      + 'Por isso você vê os equipamentos aqui, mas não a parte das habilidades.';
+    return t('Esta build veio com os itens, mas sem as gemas de habilidade. '
+      + 'Por isso você vê os equipamentos aqui, mas não a parte das habilidades.',
+    'This build came with the items, but without the skill gems. '
+      + 'That is why you see the gear here, but not the skills part.');
   }
-  return 'Esta build veio com as gemas de habilidade, mas sem os itens. '
-    + 'Por isso você vê as habilidades aqui, mas não os equipamentos.';
+  return t('Esta build veio com as gemas de habilidade, mas sem os itens. '
+    + 'Por isso você vê as habilidades aqui, mas não os equipamentos.',
+  'This build came with the skill gems, but without the items. '
+    + 'That is why you see the skills here, but not the gear.');
 }

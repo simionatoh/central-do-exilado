@@ -113,10 +113,10 @@ const app = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
 assert.match(app, /leagueOptions\(leagues, value, currentLeague\)/);
 assert.doesNotMatch(app, /leagueSel/); // sem liga local dessincronizada
 assert.doesNotMatch(app, /<h2>Visão Geral<\/h2>/); // sem titulo duplicado: o nome ja esta na aba
-assert.match(app, /Relatório detalhado do baú — \{leagueDisplayName\(league\)\}/);
+assert.match(app, /Relatório detalhado do baú — \$\{leagueDisplayName\(league\)\}/);
 assert.doesNotMatch(app, /<h2>Baú —/); // titulo do Bau removido: a aba ja esta evidenciada
-assert.match(app, /Histórico de moedas — \{leagueDisplayName\(league\)\}/);
-assert.match(app, /Leituras salvas — \{leagueDisplayName\(league\)\}/);
+assert.match(app, /Histórico de moedas — \$\{leagueDisplayName\(league\)\}/);
+assert.match(app, /Leituras salvas — \$\{leagueDisplayName\(league\)\}/);
 assert.match(app, /Ainda não há leitura nesta liga/);
 assert.match(app, /captureStash\(activeLeague\)/);
 assert.match(app, /undoLastSnapshot\(stashState, activeLeague\)/);

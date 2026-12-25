@@ -1,3 +1,5 @@
+import { getLanguage, t } from './i18n.mjs';
+
 // Guia da Campanha (leveling) do PoE2 — dados separados da UI para
 // facilitar atualização a cada patch.
 //
@@ -138,3 +140,171 @@ export const CAMPAIGN_ACTS = [
     ],
   },
 ];
+
+// ------------------------------------------------------------------
+// English overlay. The PT data above stays untouched (ids/kinds are
+// the saved checklist keys); fields that are already English game
+// names (zones, quests, most rewards) are not repeated here — only
+// what differs in English. getCampaignActs() merges by act/item id
+// at render time, so switching language re-localizes immediately.
+const CAMPAIGN_ACTS_EN = {
+  'ato-1': {
+    title: 'Act 1 — Ogham',
+    levelRange: 'Levels 1–15 · town: Clearfell Encampment · final boss: Count Geonor',
+    items: {
+      'a1-crowbell': { note: 'Book of Specialisation: right-click to use.' },
+      'a1-king-mists': { note: 'Use the Gembloom Skull it drops.' },
+      'a1-una-lute': { note: 'Find the lute and return it to Una.' },
+      'a1-candlemass': { zone: 'Ogham Manor (1st floor)' },
+      'a1-forge': { reward: 'Unlocks the Salvage Bench', note: 'Once per league; an alt character can skip it.' },
+      'a1-devourer': { note: 'No permanent reward.' },
+      'a1-brambleghast': { note: 'Only if it is on your way or you need XP.' },
+      'a1-rotten-druid': { note: 'No permanent reward.' },
+      'a1-areagne': { quest: 'Explore the hut', note: 'A quick detour is worth it; do not farm it.' },
+    },
+  },
+  'ato-2': {
+    title: 'Act 2 — Vastiri Desert',
+    levelRange: 'Levels 16–31 · town: The Ardura Caravan · final boss: Jamanra',
+    items: {
+      'a2-balbala': {
+        reward: 'Trial of the Sekhemas (1st ascendancy pair)',
+        note: "Pick up Balbala's Barya and run the trial: 1 floor, boss Rattlecage. It is too much power to put off.",
+      },
+      'a2-relic-altar': {
+        reward: '+1 Charm slot + choice of Charm bonus',
+        note: 'Hand in the Kabala Clan Relic (Keth) and the Sun Clan Relic (The Bone Pits). Choose: 30% Charm Charges or 30% Charm Duration (can be changed).',
+      },
+      'a2-final-letter': { note: 'Pick up the letter from the Fallen Dekhara and hand it to Shambrin.' },
+      'a2-ninth-treasure': { note: 'No permanent reward.' },
+      'a2-lim': { note: 'Only if it is on your way.' },
+      'a2-watchful-twins': { reward: 'Djinn Barya on the first kill', note: 'Useful for the trial, but not permanent.' },
+      'a2-elemental-offering': {
+        reward: 'Ruby/Sapphire/Topaz ring + rune',
+        note: 'Useful gear, not a permanent stat: grab it if you pass by, do not detour.',
+      },
+    },
+  },
+  'ato-3': {
+    title: 'Act 3 — Utzaal',
+    levelRange: 'Levels 33–45 · town: Ziggurat Encampment · final boss: Doryani',
+    items: {
+      'a3-venom-draught': {
+        reward: 'Permanent choice: Stun Threshold, Ailment Threshold or Mana Regeneration',
+        note: 'Sources disagree on whether it can be changed later: treat it as irreversible and choose carefully.',
+      },
+      'a3-ignagduk': { note: 'Use the Gemrot Skull.' },
+      'a3-xyclucian': {
+        reward: 'Trial of Chaos (2nd ascendancy pair)',
+        note: 'Pick up the Chimeral Inscribed Ultimatum and run the trial: 4 rounds.',
+      },
+      'a3-blood-sacrifice': { note: 'Sacrificial Heart (drops from large enemies, e.g. Vaal Goliaths) + Sacrificial Dagger at the altar.' },
+      'a3-mektul': {
+        reward: "Unlocks the Forgemaster's Bench",
+        note: 'Once per league. It is a DPS check with a timer: if your damage is low, leave it until after the act and come back stronger.',
+      },
+      'a3-rootdredge': { note: 'No permanent reward.' },
+      'a3-side-bosses': { zone: 'Various zones', quest: 'Side bosses for gems/rare weapons', note: 'Only if you need XP or gear.' },
+    },
+  },
+  'ato-4': {
+    title: 'Act 4 — Ngamakanui (islands)',
+    levelRange: 'Levels 46–53 · town: Kingsmarch · final boss: Tavakai · islands in flexible order',
+    items: {
+      'a4-tribal-medicine': {
+        reward: "Choice: Kaom's Lesson or Rakiata's Lesson",
+        note: 'Shark Fin → Kaimana. Sources disagree on whether it can be changed: treat it as irreversible.',
+      },
+      'a4-blind-beast': { note: 'Use the Sulphite Potion. Early 1.0 guides disagree on this reward: check in game (character screen).' },
+      'a4-goddess': {
+        reward: 'Choice: 30% Life or Mana Recovery from Flasks',
+        note: 'Requires the Chapel Key. The choice can be changed later.',
+      },
+      'a4-dark-mists': { note: 'Free Freya Hartlin, kill Omniphobia, talk to Tujen and use the Mist-shrouded Tome.' },
+      'a4-eye-hinekora': { note: 'Just "pay respects" at the spot.' },
+      'a4-tawhoa': { reward: 'Choice: +5 Dexterity or +5% Lightning Resistance' },
+      'a4-tasalio': { reward: 'Choice: +5 Intelligence or +5% Cold Resistance' },
+      'a4-ngamahu': { reward: 'Choice: +5 Strength or +5% Fire Resistance' },
+      'a4-ancestors': { note: 'Silver Coin → Navali → Tattoo of Hinekora. Careful: this is NOT an ascendancy trial.' },
+      'a4-runeseeker': {
+        reward: 'Unlocks the Verisium Anvil',
+        note: 'Crafting/Expedition: not leveling power, but a permanent unlock.',
+      },
+      'a4-beckoning-clam': { reward: 'Rare amulet', note: 'No permanent reward.' },
+      'a4-magma-twins': { reward: 'Ring (depends on kill order)', note: 'Loot, not permanent.' },
+      'a4-golden-bells': { note: 'Currency: grab it if you pass by, do not go back just for this.' },
+      'a4-hostile-takeover': { note: 'Only if you want this hideout.' },
+    },
+  },
+  'ato-5': {
+    title: 'Act 5 — Oriath',
+    levelRange: 'Levels 54–60 · town: The Hideaway · final boss: Lumerius · all rewards are in side quests',
+    items: {
+      'a5-supply': { note: 'Destroy the Roach Nests at the Waterwheel, talk to Elwynian and drink the Mysterious Vial.' },
+      'a5-veronica': { note: 'Pick Veronica up and bring her back to The Hideaway.' },
+      'a5-blighted': { note: 'The largest single source of Spirit in the campaign. Use the Gemcrust Skull.' },
+      'a5-side-bosses': { zone: 'Various zones', note: 'No permanent reward.' },
+      'a5-puzzles': { note: 'No permanent stat: skip on a fast run.' },
+      'a5-hedge-maze': { note: 'No permanent reward.' },
+    },
+  },
+  'ato-6': {
+    title: 'Act 6 — The Cataclysm',
+    levelRange: 'Levels 61–64 · town: All That Remains · final boss: The Beast',
+    items: {
+      'a6-oriana': { note: 'Opens after the dreams of Asala, Doryani and Tavakai. The book drops on the ground in the middle of the loot: do not run off.' },
+      'a6-beast': {
+        quest: 'The Beast → talk to Doryani',
+        reward: '+2 Passive Skill Points + unlocks the Atlas',
+        note: 'The points come from talking to Doryani in the Ziggurat Refuge, not from the boss drop. It is the most forgotten reward in the campaign.',
+      },
+      'a6-discarded-prototype': { reward: 'Rare item', note: 'No permanent reward.' },
+      'a6-jade-legacy': { reward: 'Rare item', note: 'No permanent reward.' },
+      'a6-essences': { quest: 'Essences/strongboxes', note: 'Only if your gear needs it.' },
+    },
+  },
+  endgame: {
+    title: 'After the campaign — ascendancy (3rd and 4th pairs)',
+    levelRange: 'Trials do not block the acts: you can put them off if your build is weak. Check the reward printed on the key.',
+    items: {
+      'eg-asc-56': {
+        zone: 'Trial of the Sekhemas or Trial of Chaos',
+        quest: '3rd ascendancy pair',
+        reward: '+2 Ascendancy Points (6 total)',
+        note: 'Sekhemas 3 floors with a level 60+ Djinn Barya, or Trial of Chaos 10 rounds.',
+      },
+      'eg-asc-78': {
+        zone: 'Trial of the Sekhemas or Trial of Chaos',
+        quest: '4th ascendancy pair',
+        reward: '+2 Ascendancy Points (8 total)',
+        note: 'Sekhemas 4 floors at level 75+ killing Zarokh, or Chaos 10 rounds + The Trialmaster (Cowardly/Deadly/Victorious Fate).',
+      },
+    },
+  },
+};
+
+const CAMPAIGN_SOURCE_LABELS_EN = {
+  'https://www.pathofexile.com/forum/view-thread/4023062': 'Official GGG forum (1.0 patch notes)',
+};
+
+// Localized campaign data for the current language. Item ids/kinds
+// are identical in both languages, so saved checklist progress holds.
+export function getCampaignActs() {
+  if (getLanguage() !== 'en') return CAMPAIGN_ACTS;
+  return CAMPAIGN_ACTS.map((act) => {
+    const en = CAMPAIGN_ACTS_EN[act.id] || {};
+    return {
+      ...act,
+      title: en.title || act.title,
+      levelRange: en.levelRange || act.levelRange,
+      items: act.items.map((item) => ({ ...item, ...(en.items?.[item.id] || {}) })),
+    };
+  });
+}
+
+export function getCampaignSources() {
+  return CAMPAIGN_SOURCES.map((source) => ({
+    ...source,
+    label: t(source.label, CAMPAIGN_SOURCE_LABELS_EN[source.url] || source.label),
+  }));
+}

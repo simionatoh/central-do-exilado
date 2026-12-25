@@ -81,7 +81,6 @@ baixe o zip portátil da mesma Release — ele não passa pelo instalador.
 | **F7** | Lê a aba de moedas do baú aberto e salva a leitura na liga ativa. |
 | **F8** | Com o mouse sobre uma peça equipada, salva a peça em **Meu equipamento**. |
 | **Alt+E** | Com o mouse sobre um item, mostra o preço mediano dele na liga. |
-| **Alt+Shift+E** | Registra um drop manualmente. |
 
 ## Privacidade
 

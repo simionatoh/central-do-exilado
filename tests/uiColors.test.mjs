@@ -33,7 +33,7 @@ for (const sel of ['.btn-add', '.btn-save', '.build-btn.build-btn-primary']) {
 assert.match(css, /\.build-suggestion a:not\(\.build-btn\), \.build-filled a:not\(\.build-btn\) \{ color: var\(--accent-pale\); \}/);
 assert.doesNotMatch(css, /\.build-filled a \{/);
 assert.match(css, /\.build-btn \{[^}]*display: inline-flex[^}]*text-decoration: none/);
-assert.match(validator, /<a className="build-btn build-btn-small build-btn-primary"[^>]*>\s*Abrir o guia/);
+assert.match(validator, /<a className="build-btn build-btn-small build-btn-primary"[^>]*>\s*\{t\('Abrir o guia', 'Open the guide'\)\}/);
 
 // Aba ativa e menus com azul Discord forte, texto branco.
 assert.match(css, /\.tab-btn\.active \{[^}]*background: var\(--accent-strong\)/);

@@ -16,7 +16,7 @@ import {
   RESISTANCE_KEYS, emptyResistances, sumResistanceLines, addResistances,
 } from './gearLogic.mjs';
 import { normalizeLeagueName } from './leagues.mjs';
-import { tr } from './i18n.mjs';
+import { tr, t } from './i18n.mjs';
 
 // Chaves antigas de versoes que guardavam Meu equipamento/builds:
 // nao sao mais escritas (as abas resetam a cada abertura); continuam
@@ -32,6 +32,46 @@ export const MY_GEAR_HOTKEY = 'F8';
 export const MY_GEAR_SLOTS = GEAR_SLOTS.filter((def) => !def.id.endsWith('swap'));
 export const MY_GEAR_CORE_SLOTS = MY_GEAR_SLOTS.filter((def) => def.id !== 'charm3');
 export const SLOT_LABELS = Object.fromEntries(MY_GEAR_SLOTS.map((def) => [def.id, def.label]));
+
+// Rotulo de exibicao do slot pelo id, nos dois idiomas. O label da
+// grade (gearLogic) e o valor guardado em item.slot continuam como
+// estao (dado interno); so a exibicao passa por aqui, para trocar de
+// idioma na hora sem depender do texto guardado.
+const SLOT_LABEL_PAIRS = {
+  weapon1: ['Arma 1', 'Weapon 1'],
+  helmet: ['Elmo', 'Helmet'],
+  amulet: ['Amuleto', 'Amulet'],
+  weapon2: ['Arma 2', 'Weapon 2'],
+  body: ['Armadura de Corpo', 'Body Armour'],
+  ring1: ['Anel 1', 'Ring 1'],
+  gloves: ['Luvas', 'Gloves'],
+  ring2: ['Anel 2', 'Ring 2'],
+  boots: ['Botas', 'Boots'],
+  belt: ['Cinto', 'Belt'],
+  charm1: ['Patuá 1', 'Charm 1'],
+  charm2: ['Patuá 2', 'Charm 2'],
+  charm3: ['Patuá 3', 'Charm 3'],
+  flask1: ['Frasco 1', 'Flask 1'],
+  flask2: ['Frasco 2', 'Flask 2'],
+  weapon1swap: ['Arma 1 (reserva)', 'Weapon 1 Swap'],
+  weapon2swap: ['Arma 2 (reserva)', 'Weapon 2 Swap'],
+  jewel: ['Joia', 'Jewel'],
+};
+export function slotLabel(slotId) {
+  const pair = SLOT_LABEL_PAIRS[slotId];
+  return pair ? t(pair[0], pair[1]) : slotId;
+}
+
+// Mapa de rotulos que reavalia o idioma a cada acesso (getter): quem
+// le RESISTANCE_LABELS.fire no render recebe o idioma atual, mesmo
+// trocando de idioma sem reimportar o modulo.
+function i18nLabels(pairs) {
+  const out = {};
+  for (const [key, [pt, en]] of Object.entries(pairs)) {
+    Object.defineProperty(out, key, { enumerable: true, get: () => t(pt, en) });
+  }
+  return out;
+}
 
 // Classe do item (ingles e portugues do cliente) -> slots candidatos,
 // em ordem de preferencia. Anel/charme/frasco preenchem o primeiro
@@ -119,20 +159,24 @@ export function parseGameItemText(text, knownBases = []) {
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const classLine = lines.find((l) => /^(Item Class|Classe do Item):/i.test(l));
   if (!classLine) {
-    return {
-      ok: false,
-      error: 'Isso não parece o texto de um item do jogo. No jogo, passe o mouse '
+    const errorI18n = {
+      pt: 'Isso não parece o texto de um item do jogo. No jogo, passe o mouse '
         + 'sobre o item e aperte Ctrl+C (ou F8), depois cole aqui.',
+      en: 'This does not look like item text from the game. In game, hover '
+        + 'over the item and press Ctrl+C (or F8), then paste it here.',
     };
+    return { ok: false, error: t(errorI18n.pt, errorI18n.en), errorI18n };
   }
   const itemClass = classLine.replace(/^[^:]+:\s*/, '').trim();
   const slotCandidates = slotCandidatesForClass(itemClass);
   if (!slotCandidates) {
-    return {
-      ok: false,
-      error: `Não sei em qual slot encaixar um item da classe "${itemClass}". `
+    const errorI18n = {
+      pt: `Não sei em qual slot encaixar um item da classe "${itemClass}". `
         + 'Capture uma peça equipável (arma, capacete, anel, frasco…).',
+      en: `I don't know which slot an item of class "${itemClass}" fits in. `
+        + 'Capture an equippable piece (weapon, helmet, ring, flask…).',
     };
+    return { ok: false, error: t(errorI18n.pt, errorI18n.en), errorI18n };
   }
   const rarityLine = lines.find((l) => /^(Rarity|Raridade):/i.test(l));
   const rarity = rarityLine ? normalizeRarity(rarityLine.replace(/^[^:]+:\s*/, '')) : 'normal';
@@ -145,7 +189,13 @@ export function parseGameItemText(text, knownBases = []) {
     header.push(lines[i]);
   }
   const name = header[0] || '';
-  if (!name) return { ok: false, error: 'Não encontrei o nome do item no texto copiado.' };
+  if (!name) {
+    const errorI18n = {
+      pt: 'Não encontrei o nome do item no texto copiado.',
+      en: 'I could not find the item name in the copied text.',
+    };
+    return { ok: false, error: t(errorI18n.pt, errorI18n.en), errorI18n };
+  }
   let baseType = header[1] || name;
   if (rarity === 'normal') baseType = name;
   if (rarity === 'magic' && !header[1] && knownBases.length) {
@@ -229,23 +279,23 @@ export function sanitizeCharacter(raw, fallbackSource = null) {
 export function characterLabel(gear, includeName = false) {
   const character = gear?.character;
   if (!character) return null;
-  if (character.source === 'capturado') return 'capturado no jogo, peça a peça';
+  if (character.source === 'capturado') return t('capturado no jogo, peça a peça', 'captured in game, piece by piece');
   // Nome ja vai no titulo; aqui classe/ascendencia/nivel discretos.
   const parts = [includeName ? character.name : null, character.className, character.ascendancyName].filter(Boolean);
   const who = parts.length ? parts.join(' · ')
-    : (character.name || 'personagem importado por código');
-  return character.level ? `${who} · nível ${character.level}` : who;
+    : (character.name || t('personagem importado por código', 'character imported by code'));
+  return character.level ? t(`${who} · nível ${character.level}`, `${who} · level ${character.level}`) : who;
 }
 
 // Titulo da janela: nome do personagem manda; sem nome, classe e
 // ascendencia; sem nada, rotulo honesto. Nunca inventa nome.
 export function gearTitle(gear) {
   const character = gear?.character;
-  if (character?.name) return `Equipamentos de ${character.name}`;
+  if (character?.name) return t(`Equipamentos de ${character.name}`, `${character.name}'s gear`);
   const parts = [character?.className, character?.ascendancyName].filter(Boolean)
     .map((part) => tr(part));
-  if (parts.length) return `Equipamentos de ${parts.join(' · ')}`;
-  return 'Equipamentos do seu personagem';
+  if (parts.length) return t(`Equipamentos de ${parts.join(' · ')}`, `Gear for ${parts.join(' · ')}`);
+  return t('Equipamentos do seu personagem', "Your character's gear");
 }
 
 export function gearHasPieces(gear) {
@@ -538,15 +588,15 @@ export function requiredLevel(item) {
 // velocidade de movimento, +niveis de habilidade e espirito.
 const ESSENTIAL_MOD = /(movement speed|velocidade de movimento|to level of|n[ií]veis? de (todas|habilidade)|maximum spirit|to spirit|de esp[ií]rito)/i;
 
-export const ASSESSMENT_LABELS = {
-  equal: 'Igual à build',
-  better: 'Melhor que o da build',
-  similar: 'Parecido, números menores',
-  similarBase: 'Parecido com o da build',
-  below: 'Abaixo da build',
-  farBelow: 'Bem abaixo da build',
-  missing: 'Faltando',
-};
+export const ASSESSMENT_LABELS = i18nLabels({
+  equal: ['Igual à build', 'Same as the build'],
+  better: ['Melhor que o da build', "Better than the build's"],
+  similar: ['Parecido, números menores', 'Similar, lower numbers'],
+  similarBase: ['Parecido com o da build', "Similar to the build's"],
+  below: ['Abaixo da build', 'Below the build'],
+  farBelow: ['Bem abaixo da build', 'Well below the build'],
+  missing: ['Faltando', 'Missing'],
+});
 
 // Veredito leigo por peca, so com evidencia: mesma base/nome, mods
 // presentes/faltando e valores numericos comparaveis. Sem nota de
@@ -559,7 +609,7 @@ function assessRow({ mine, build, sameBase, sameName, missingMods, valuePairs, c
   if (!mine) {
     return {
       kind: 'missing', label: ASSESSMENT_LABELS.missing,
-      explanation: 'A build usa uma peça aqui e você ainda não tem nada nesse espaço.',
+      explanation: t('A build usa uma peça aqui e você ainda não tem nada nesse espaço.', 'The build uses a piece here and you have nothing in this slot yet.'),
       priority: future ? 25 : 100,
       future, reqLevel,
     };
@@ -576,41 +626,49 @@ function assessRow({ mine, build, sameBase, sameName, missingMods, valuePairs, c
 
   const firstPair = valuePairs.find((pair) => higherIsBetter(pair.buildLine));
   const pairText = firstPair
-    ? ` Exemplo: o seu tem "${firstPair.mineLine}" e o da build tem "${firstPair.buildLine}".`
+    ? t(` Exemplo: o seu tem "${firstPair.mineLine}" e o da build tem "${firstPair.buildLine}".`,
+      ` Example: yours has "${firstPair.mineLine}" and the build's has "${firstPair.buildLine}".`)
     : '';
   const missingText = missingMods.length
-    ? ` Faltam ${missingMods.length} de ${buildModCount} modificadores da build nessa peça.`
+    ? t(` Faltam ${missingMods.length} de ${buildModCount} modificadores da build nessa peça.`,
+      ` ${missingMods.length} of the build's ${buildModCount} modifiers are missing on this piece.`)
     : '';
   const explanations = {
-    equal: 'Mesma base e números iguais aos da build nos modificadores comparáveis.',
-    better: `Seus números estão acima dos da build nos modificadores comparáveis.${pairText}`,
-    similar: `É a mesma base, mas seus números estão mais baixos; os da build são mais altos.${pairText}${missingText}`,
-    similarBase: `Base diferente da build, mas os modificadores estão parecidos.${pairText}${missingText}`,
-    below: `Sua peça está abaixo da da build.${pairText}${missingText}`,
-    farBelow: `Sua peça está bem abaixo da da build.${pairText}${missingText}`,
+    equal: t('Mesma base e números iguais aos da build nos modificadores comparáveis.',
+      "Same base and numbers equal to the build's on the comparable modifiers."),
+    better: t(`Seus números estão acima dos da build nos modificadores comparáveis.${pairText}`,
+      `Your numbers are above the build's on the comparable modifiers.${pairText}`),
+    similar: t(`É a mesma base, mas seus números estão mais baixos; os da build são mais altos.${pairText}${missingText}`,
+      `Same base, but your numbers are lower; the build's are higher.${pairText}${missingText}`),
+    similarBase: t(`Base diferente da build, mas os modificadores estão parecidos.${pairText}${missingText}`,
+      `Different base from the build, but the modifiers are similar.${pairText}${missingText}`),
+    below: t(`Sua peça está abaixo da da build.${pairText}${missingText}`,
+      `Your piece is below the build's.${pairText}${missingText}`),
+    farBelow: t(`Sua peça está bem abaixo da da build.${pairText}${missingText}`,
+      `Your piece is well below the build's.${pairText}${missingText}`),
   };
   let priority = { equal: 0, better: 0, similar: leveling ? 30 : 50, similarBase: 45, below: 60, farBelow: 80 }[kind];
   if (essentialMissing && priority > 0) priority += 15;
   if (future && priority > 0) priority = Math.min(priority, 25);
   let explanation = explanations[kind];
   if (essentialMissing && kind !== 'equal' && kind !== 'better') {
-    explanation += ' Falta um modificador importante da build (velocidade, +níveis ou espírito).';
+    explanation += t(' Falta um modificador importante da build (velocidade, +níveis ou espírito).', ' An important modifier from the build is missing (movement speed, +levels or spirit).');
   }
   if (future) {
-    explanation += ` A peça da build pede nível ${reqLevel} e você está no ${level}: não precisa se preocupar com isso agora, deixa para depois.`;
+    explanation += t(` A peça da build pede nível ${reqLevel} e você está no ${level}: não precisa se preocupar com isso agora, deixa para depois.`, ` The build's piece requires level ${reqLevel} and you are at ${level}: no need to worry about this now, leave it for later.`);
   } else if (leveling && (kind === 'similar' || kind === 'similarBase')) {
-    explanation += ' Você ainda está subindo de nível: pode deixar assim por enquanto e corrigir primeiro o que está pior.';
+    explanation += t(' Você ainda está subindo de nível: pode deixar assim por enquanto e corrigir primeiro o que está pior.', ' You are still leveling up: you can leave it like this for now and fix whatever is worse first.');
   } else if (level != null && level >= 65 && kind === 'farBelow') {
-    explanation += ' No seu nível isso já pesa: vale corrigir logo.';
+    explanation += t(' No seu nível isso já pesa: vale corrigir logo.', ' At your level this already hurts: worth fixing soon.');
   }
   return { kind, label: ASSESSMENT_LABELS[kind], explanation, priority, future, reqLevel, ratio, essentialMissing };
 }
 
 export function priorityLabel(priority) {
-  if (priority >= 75) return 'Corrigir primeiro';
-  if (priority >= 45) return 'Corrigir em seguida';
-  if (priority > 0) return 'Pode esperar por enquanto';
-  return 'Não precisa mexer';
+  if (priority >= 75) return t('Corrigir primeiro', 'Fix first');
+  if (priority >= 45) return t('Corrigir em seguida', 'Fix next');
+  if (priority > 0) return t('Pode esperar por enquanto', 'Can wait for now');
+  return t('Não precisa mexer', 'No need to touch it');
 }
 
 // ---------- resistencias: conta completa, parcela a parcela ----------
@@ -701,17 +759,18 @@ export function resolveCampaignResistances({ code = null, checklist = null } = {
   return { totals: null, source: null };
 }
 
-export const RESISTANCE_LABELS = {
-  fire: 'Fogo', cold: 'Gelo', lightning: 'Raio', chaos: 'Caos',
-};
+export const RESISTANCE_LABELS = i18nLabels({
+  fire: ['Fogo', 'Fire'], cold: ['Gelo', 'Cold'],
+  lightning: ['Raio', 'Lightning'], chaos: ['Caos', 'Chaos'],
+});
 
-export const RESISTANCE_PART_LABELS = {
-  equipment: 'Equipamento',
-  jewels: 'Joias',
-  runes: 'Runas',
-  tree: 'Árvore',
-  campaign: 'Campanha',
-};
+export const RESISTANCE_PART_LABELS = i18nLabels({
+  equipment: ['Equipamento', 'Equipment'],
+  jewels: ['Joias', 'Jewels'],
+  runes: ['Runas', 'Runes'],
+  tree: ['Árvore', 'Tree'],
+  campaign: ['Campanha', 'Campaign'],
+});
 
 // Resistencias finais calculadas que o codigo importado traz
 // (<PlayerStat> do PoB): { fire: {effective,total,overCap}, ... }.
@@ -795,17 +854,20 @@ export function resistanceAdvice(account, level) {
   if (account.capped) {
     return {
       status: 'capped',
-      text: 'Suas resistências de fogo, gelo e raio estão capadas (75 ou mais). Isso está resolvido.',
+      text: t('Suas resistências de fogo, gelo e raio estão capadas (75 ou mais). Isso está resolvido.', 'Your fire, cold and lightning resistances are capped (75 or more). That is sorted.'),
       priority: 0,
     };
   }
   if (partial) {
-    const missingLabels = missing.map((key) => RESISTANCE_PART_LABELS[key].toLowerCase()).join(' e ');
+    const missingLabels = missing.map((key) => RESISTANCE_PART_LABELS[key].toLowerCase()).join(t(' e ', ' and '));
     return {
       status: 'partial',
-      text: `Na conta que dá para fazer aqui, a menor resistência soma ${lowest} (o teto é 75), `
+      text: t(`Na conta que dá para fazer aqui, a menor resistência soma ${lowest} (o teto é 75), `
         + `mas falta a parcela de ${missingLabels} — o total do personagem pode estar maior. `
         + 'Confira o número final na tela do personagem no jogo.',
+      `In the account we can build here, your lowest resistance adds up to ${lowest} (the cap is 75), `
+        + `but the ${missingLabels} part is missing — your character's total may be higher. `
+        + 'Check the final number on your character screen in game.'),
       priority: leveling ? 35 : 55,
     };
   }
@@ -813,21 +875,23 @@ export function resistanceAdvice(account, level) {
     return {
       status: 'veryLow',
       text: leveling
-        ? `Suas resistências estão baixas (a menor soma ${lowest}; o teto é 75). Subindo de nível dá para ir corrigindo, mas no endgame precisa capar resistência: sem isso o dano elemental te apaga.`
-        : `Suas resistências estão muito baixas (a menor soma ${lowest}; o teto é 75). No endgame precisa capar resistência: isso é prioridade, porque dano elemental sem resistência te apaga.`,
+        ? t(`Suas resistências estão baixas (a menor soma ${lowest}; o teto é 75). Subindo de nível dá para ir corrigindo, mas no endgame precisa capar resistência: sem isso o dano elemental te apaga.`,
+          `Your resistances are low (the lowest adds up to ${lowest}; the cap is 75). While leveling you can fix them gradually, but in the endgame resistances must be capped: without that, elemental damage deletes you.`)
+        : t(`Suas resistências estão muito baixas (a menor soma ${lowest}; o teto é 75). No endgame precisa capar resistência: isso é prioridade, porque dano elemental sem resistência te apaga.`,
+          `Your resistances are very low (the lowest adds up to ${lowest}; the cap is 75). In the endgame resistances must be capped: this is a priority, because elemental damage without resistance deletes you.`),
       priority: leveling ? 55 : 90,
     };
   }
   if (lowest < 60) {
     return {
       status: 'low',
-      text: `Suas resistências estão no caminho, mas ainda longe do teto (a menor soma ${lowest}; o teto é 75). Faltam ${RESISTANCE_CAP - lowest} pontos na menor para capar.`,
+      text: t(`Suas resistências estão no caminho, mas ainda longe do teto (a menor soma ${lowest}; o teto é 75). Faltam ${RESISTANCE_CAP - lowest} pontos na menor para capar.`, `Your resistances are on their way, but still far from the cap (the lowest adds up to ${lowest}; the cap is 75). The lowest needs ${RESISTANCE_CAP - lowest} more points to cap.`),
       priority: leveling ? 35 : 60,
     };
   }
   return {
     status: 'close',
-    text: `Quase lá: a menor resistência soma ${lowest} e o teto é 75. Faltam só ${RESISTANCE_CAP - lowest} pontos para capar.`,
+    text: t(`Quase lá: a menor resistência soma ${lowest} e o teto é 75. Faltam só ${RESISTANCE_CAP - lowest} pontos para capar.`, `Almost there: your lowest resistance adds up to ${lowest} and the cap is 75. Only ${RESISTANCE_CAP - lowest} points to go to cap it.`),
     priority: 40,
   };
 }
@@ -947,12 +1011,14 @@ export function priorityTableRows(comparison, order = 'desc') {
     const cap = comparison.resistances.cap;
     const low = ['fire', 'cold', 'lightning']
       .filter((key) => mine[key] < cap)
-      .map((key) => `${RESISTANCE_LABELS[key].toLowerCase()} (faltam ${cap - mine[key]})`);
+      .map((key) => t(`${RESISTANCE_LABELS[key].toLowerCase()} (faltam ${cap - mine[key]})`, `${RESISTANCE_LABELS[key].toLowerCase()} (${cap - mine[key]} short)`));
     rows.push({
       id: 'resistencias',
-      problem: 'Resistências baixas',
-      solution: `Buscar peças com resistência ao fogo, gelo e raio até somar ${cap} em cada uma`
+      problem: t('Resistências baixas', 'Low resistances'),
+      solution: t(`Buscar peças com resistência ao fogo, gelo e raio até somar ${cap} em cada uma`
         + (low.length ? ` — hoje falta: ${low.join(', ')}.` : '.'),
+      `Look for pieces with fire, cold and lightning resistance until each one adds up to ${cap}`
+        + (low.length ? ` — currently short: ${low.join(', ')}.` : '.')),
       priority: advice.priority,
     });
   }
@@ -961,22 +1027,24 @@ export function priorityTableRows(comparison, order = 'desc') {
     const base = row.build.baseType || row.build.name;
     const missing = (row.missingMods || []).slice(0, 2);
     const missingText = missing.length
-      ? `, com ${missing.join(' e ')}`
+      ? t(`, com ${missing.join(' e ')}`, `, with ${missing.join(' and ')}`)
       : '';
     let solution;
     if (assessment.future) {
-      solution = `Esperar chegar perto do nível ${assessment.reqLevel}; aí buscar ${base}${missingText}. Por enquanto, não gastar com isso.`;
+      solution = t(`Esperar chegar perto do nível ${assessment.reqLevel}; aí buscar ${base}${missingText}. Por enquanto, não gastar com isso.`, `Wait until you get close to level ${assessment.reqLevel}; then look for ${base}${missingText}. For now, don't spend on this.`);
     } else if (assessment.kind === 'missing') {
-      solution = `Equipar uma peça neste espaço, mirando em ${base} como a da build${missingText}.`;
+      solution = t(`Equipar uma peça neste espaço, mirando em ${base} como a da build${missingText}.`, `Equip a piece in this slot, aiming for ${base} like the build's${missingText}.`);
     } else if (assessment.kind === 'similar' || assessment.kind === 'similarBase') {
-      solution = `Quando der, trocar por ${base} com números maiores${missingText}. Não é urgente.`;
+      solution = t(`Quando der, trocar por ${base} com números maiores${missingText}. Não é urgente.`, `When you can, swap to ${base} with higher numbers${missingText}. Not urgent.`);
     } else {
-      solution = `Trocar por uma peça mais forte, mirando em ${base}${missingText}.`;
+      solution = t(`Trocar por uma peça mais forte, mirando em ${base}${missingText}.`, `Swap to a stronger piece, aiming for ${base}${missingText}.`);
     }
     rows.push({
       id: row.slotId,
-      problem: `${row.label}: ${assessment.label.toLowerCase()}`
+      problem: t(`${slotLabel(row.slotId)}: ${assessment.label.toLowerCase()}`
         + (row.mine ? ` (a sua: ${row.mine.baseType}; a build usa ${base})` : ` (a build usa ${base})`),
+      `${slotLabel(row.slotId)}: ${assessment.label.toLowerCase()}`
+        + (row.mine ? ` (yours: ${row.mine.baseType}; the build uses ${base})` : ` (the build uses ${base})`)),
       solution,
       priority: assessment.priority,
     });
@@ -985,11 +1053,11 @@ export function priorityTableRows(comparison, order = 'desc') {
   return order === 'asc' ? sorted.reverse() : sorted;
 }
 
-export const VERDICT_LABELS = {
-  same: 'Mesma base da build',
-  different: 'Base diferente da build',
-  missing: 'Faltando: a build usa e você ainda não tem',
-};
+export const VERDICT_LABELS = i18nLabels({
+  same: ['Mesma base da build', 'Same base as the build'],
+  different: ['Base diferente da build', 'Different base from the build'],
+  missing: ['Faltando: a build usa e você ainda não tem', "Missing: the build uses one and you don't have it yet"],
+});
 
 // ---------- analise da propria build (padrao) ----------
 // Referencia do app por faixa de nivel, propositalmente larga: nao e
@@ -999,11 +1067,11 @@ export const VERDICT_LABELS = {
 // gemas, base do personagem e escolhas de campanha so entram quando ha
 // dado importado/marcado; sem dado, a analise diz que esta parcial.
 export const SELF_ANALYSIS_BANDS = [
-  { min: 1, max: 19, label: 'começo da campanha', resistanceFloor: 0, poolFloor: 0, damageFloor: 0, weaponFloor: 0, manaFloor: 0 },
-  { min: 20, max: 39, label: 'subindo de nível', resistanceFloor: 30, poolFloor: 120, damageFloor: 20, weaponFloor: 20, manaFloor: 20 },
-  { min: 40, max: 64, label: 'final da campanha', resistanceFloor: 50, poolFloor: 300, damageFloor: 40, weaponFloor: 45, manaFloor: 40 },
-  { min: 65, max: 79, label: 'começo do endgame', resistanceFloor: 75, poolFloor: 500, damageFloor: 80, weaponFloor: 80, manaFloor: 80 },
-  { min: 80, max: 100, label: 'endgame', resistanceFloor: 75, poolFloor: 700, damageFloor: 100, weaponFloor: 110, manaFloor: 120 },
+  { min: 1, max: 19, get label() { return t('começo da campanha', 'early campaign'); }, resistanceFloor: 0, poolFloor: 0, damageFloor: 0, weaponFloor: 0, manaFloor: 0 },
+  { min: 20, max: 39, get label() { return t('subindo de nível', 'leveling up'); }, resistanceFloor: 30, poolFloor: 120, damageFloor: 20, weaponFloor: 20, manaFloor: 20 },
+  { min: 40, max: 64, get label() { return t('final da campanha', 'late campaign'); }, resistanceFloor: 50, poolFloor: 300, damageFloor: 40, weaponFloor: 45, manaFloor: 40 },
+  { min: 65, max: 79, get label() { return t('começo do endgame', 'early endgame'); }, resistanceFloor: 75, poolFloor: 500, damageFloor: 80, weaponFloor: 80, manaFloor: 80 },
+  { min: 80, max: 100, get label() { return t('endgame', 'endgame'); }, resistanceFloor: 75, poolFloor: 700, damageFloor: 100, weaponFloor: 110, manaFloor: 120 },
 ];
 
 export function selfAnalysisBand(level) {
@@ -1144,45 +1212,54 @@ export function analyzeOwnGear(gear, options = {}) {
   const add = (id, kind, priority, title, text) => findings.push({ id, kind, priority, title, text });
 
   if (!items.length) {
-    add('sem-pecas', 'info', 100, 'Ainda não há equipamento para analisar',
-      'Capture as peças com F8, cole o texto do item ou importe seu personagem. A análise aparece aqui sem precisar escolher build nenhuma.');
+    add('sem-pecas', 'info', 100, t('Ainda não há equipamento para analisar', 'No gear to analyze yet'),
+      t('Capture as peças com F8, cole o texto do item ou importe seu personagem. A análise aparece aqui sem precisar escolher build nenhuma.',
+        'Capture your pieces with F8, paste the item text or import your character. The analysis shows up here without picking any build.'));
   }
   if (!cleanLevel) {
-    add('sem-nivel', 'info', 95, 'Informe seu nível para comparar com a faixa certa',
-      'Sem o nível, o app não chuta se vida, Escudo de Energia e dano estão baixos. Resistências e slots vazios continuam sendo conferidos.');
+    add('sem-nivel', 'info', 95, t('Informe seu nível para comparar com a faixa certa', 'Enter your level to compare against the right range'),
+      t('Sem o nível, o app não chuta se vida, Escudo de Energia e dano estão baixos. Resistências e slots vazios continuam sendo conferidos.',
+        'Without your level, the app does not guess whether life, Energy Shield and damage are low. Resistances and empty slots are still checked.'));
   }
 
   if (items.length && band) {
     const elemental = ['fire', 'cold', 'lightning'];
     const lowest = Math.min(...elemental.map((key) => account.total[key]));
     if (account.capped) {
-      add('resistencias-capadas', 'good', 10, 'Resistências elementais capadas',
-        'Fogo, gelo e raio somam 75 ou mais na conta disponível. Isso está resolvido.');
+      add('resistencias-capadas', 'good', 10, t('Resistências elementais capadas', 'Elemental resistances capped'),
+        t('Fogo, gelo e raio somam 75 ou mais na conta disponível. Isso está resolvido.',
+          'Fire, cold and lightning add up to 75 or more in the available account. That is sorted.'));
     } else if (lowest < band.resistanceFloor) {
       add('resistencias-baixas', 'alert', cleanLevel >= 65 ? 90 : 70,
-        'Falta resistência para o seu nível',
-        `${advice?.text || ''} Para a faixa de ${band.label}, a referência do app é chegar perto de ${band.resistanceFloor} em fogo, gelo e raio${band.resistanceFloor === 75 ? ' (cap)' : ''}.`);
+        t('Falta resistência para o seu nível', 'Not enough resistance for your level'),
+        t(`${advice?.text || ''} Para a faixa de ${band.label}, a referência do app é chegar perto de ${band.resistanceFloor} em fogo, gelo e raio${band.resistanceFloor === 75 ? ' (cap)' : ''}.`,
+          `${advice?.text || ''} For the ${band.label} range, the app's reference is getting close to ${band.resistanceFloor} in fire, cold and lightning${band.resistanceFloor === 75 ? ' (cap)' : ''}.`));
     } else if (lowest < RESISTANCE_CAP) {
-      add('resistencias-caminho', 'attention', 45, 'Resistências ainda abaixo do cap',
-        `A menor soma ${lowest} e o teto é 75. Para ${band.label} não é o buraco mais urgente, mas vale fechar quando trocar uma peça.`);
+      add('resistencias-caminho', 'attention', 45, t('Resistências ainda abaixo do cap', 'Resistances still below the cap'),
+        t(`A menor soma ${lowest} e o teto é 75. Para ${band.label} não é o buraco mais urgente, mas vale fechar quando trocar uma peça.`,
+          `The lowest adds up to ${lowest} and the cap is 75. For ${band.label} it is not the most urgent hole, but worth closing when you swap a piece.`));
     }
 
     if (band.poolFloor > 0 && pool < band.poolFloor) {
       add('defesa-baixa', 'alert', cleanLevel >= 65 ? 80 : 60,
-        'Pouca vida/Escudo de Energia nos itens',
-        `Somando só os itens importados: ${Math.round(life.total)} de vida máxima e ${Math.round(energyShield)} de Escudo de Energia (total ${Math.round(pool)}). A referência larga do app para ${band.label} é pelo menos ${band.poolFloor} nessa soma; árvore e base do personagem não estão nessa conta.`);
+        t('Pouca vida/Escudo de Energia nos itens', 'Little life/Energy Shield on items'),
+        t(`Somando só os itens importados: ${Math.round(life.total)} de vida máxima e ${Math.round(energyShield)} de Escudo de Energia (total ${Math.round(pool)}). A referência larga do app para ${band.label} é pelo menos ${band.poolFloor} nessa soma; árvore e base do personagem não estão nessa conta.`,
+          `Counting only the imported items: ${Math.round(life.total)} maximum life and ${Math.round(energyShield)} Energy Shield (total ${Math.round(pool)}). The app's broad reference for ${band.label} is at least ${band.poolFloor} in that sum; the tree and your character base are not in this account.`));
     } else if (band.poolFloor > 0) {
-      add('defesa-ok', 'good', 9, 'Vida/Escudo de Energia em faixa saudável nos itens',
-        `Os itens somam ${Math.round(pool)} entre vida máxima e Escudo de Energia, acima da referência de ${band.poolFloor} para ${band.label}.`);
+      add('defesa-ok', 'good', 9, t('Vida/Escudo de Energia em faixa saudável nos itens', 'Life/Energy Shield in a healthy range on items'),
+        t(`Os itens somam ${Math.round(pool)} entre vida máxima e Escudo de Energia, acima da referência de ${band.poolFloor} para ${band.label}.`,
+          `Your items add up to ${Math.round(pool)} between maximum life and Energy Shield, above the ${band.poolFloor} reference for ${band.label}.`));
     }
     if (energyShield > 0 && band.poolFloor > 0 && energyShield < band.poolFloor * 0.35
       && life.total < band.poolFloor * 0.35) {
-      add('es-baixo', 'attention', 55, 'Escudo de Energia baixo',
-        `O Escudo de Energia dos itens soma ${Math.round(energyShield)}. Se ele é sua defesa principal, procure base/mod maior; se sua defesa é vida, priorize vida máxima.`);
+      add('es-baixo', 'attention', 55, t('Escudo de Energia baixo', 'Low Energy Shield'),
+        t(`O Escudo de Energia dos itens soma ${Math.round(energyShield)}. Se ele é sua defesa principal, procure base/mod maior; se sua defesa é vida, priorize vida máxima.`,
+          `Energy Shield from your items adds up to ${Math.round(energyShield)}. If it is your main defense, look for a bigger base/mod; if your defense is life, prioritize maximum life.`));
     }
     if (mana.found && band.manaFloor > 0 && mana.total < band.manaFloor) {
-      add('mana-baixa', 'attention', 35, 'Pouca mana máxima nos itens',
-        `Os itens somam ${Math.round(mana.total)} de mana máxima; a referência do app para ${band.label} é ${band.manaFloor} quando a build depende de mana dos itens.`);
+      add('mana-baixa', 'attention', 35, t('Pouca mana máxima nos itens', 'Little maximum mana on items'),
+        t(`Os itens somam ${Math.round(mana.total)} de mana máxima; a referência do app para ${band.label} é ${band.manaFloor} quando a build depende de mana dos itens.`,
+          `Your items add up to ${Math.round(mana.total)} maximum mana; the app's reference for ${band.label} is ${band.manaFloor} when the build depends on mana from items.`));
     }
 
     const spellProfile = spellDamage.found || flatSpell.found
@@ -1190,24 +1267,29 @@ export function analyzeOwnGear(gear, options = {}) {
         .test(`${item.itemClass || ''} ${item.baseType || ''}`));
     const physicalProfile = physicalDamage.found || flatPhysical.found || weaponAverage != null;
     if (spellProfile && band.damageFloor > 0 && spellDamage.total < band.damageFloor && !flatSpell.found) {
-      add('dano-feitico-baixo', 'attention', 50, 'Pouco dano de feitiço nos itens',
-        `Os itens somam ${Math.round(spellDamage.total)}% de dano de feitiço aumentado. A referência larga do app para ${band.label} é ${band.damageFloor}%; gemas e árvore podem compensar parte disso.`);
+      add('dano-feitico-baixo', 'attention', 50, t('Pouco dano de feitiço nos itens', 'Little spell damage on items'),
+        t(`Os itens somam ${Math.round(spellDamage.total)}% de dano de feitiço aumentado. A referência larga do app para ${band.label} é ${band.damageFloor}%; gemas e árvore podem compensar parte disso.`,
+          `Your items add up to ${Math.round(spellDamage.total)}% increased spell damage. The app's broad reference for ${band.label} is ${band.damageFloor}%; gems and the tree can make up part of it.`));
     } else if (spellProfile && band.damageFloor > 0 && spellDamage.total >= band.damageFloor) {
-      add('dano-feitico-ok', 'good', 8, 'Dano de feitiço presente nos itens',
-        `Os itens somam ${Math.round(spellDamage.total)}% de dano de feitiço aumentado, dentro da referência para ${band.label}.`);
+      add('dano-feitico-ok', 'good', 8, t('Dano de feitiço presente nos itens', 'Spell damage present on items'),
+        t(`Os itens somam ${Math.round(spellDamage.total)}% de dano de feitiço aumentado, dentro da referência para ${band.label}.`,
+          `Your items add up to ${Math.round(spellDamage.total)}% increased spell damage, within the reference for ${band.label}.`));
     }
     if (physicalProfile && band.damageFloor > 0 && physicalDamage.total < band.damageFloor
       && (weaponAverage == null || weaponAverage < band.weaponFloor) && !flatPhysical.found) {
-      add('dano-fisico-baixo', 'attention', 50, 'Pouco dano físico nos itens',
-        `Os itens somam ${Math.round(physicalDamage.total)}% de dano físico aumentado${weaponAverage != null ? ` e a arma tem dano físico médio ${Math.round(weaponAverage)}` : ''}. A referência larga do app para ${band.label} é ${band.damageFloor}% ou uma arma de base mais forte.`);
+      add('dano-fisico-baixo', 'attention', 50, t('Pouco dano físico nos itens', 'Little physical damage on items'),
+        t(`Os itens somam ${Math.round(physicalDamage.total)}% de dano físico aumentado${weaponAverage != null ? ` e a arma tem dano físico médio ${Math.round(weaponAverage)}` : ''}. A referência larga do app para ${band.label} é ${band.damageFloor}% ou uma arma de base mais forte.`,
+          `Your items add up to ${Math.round(physicalDamage.total)}% increased physical damage${weaponAverage != null ? ` and your weapon has ${Math.round(weaponAverage)} average physical damage` : ''}. The app's broad reference for ${band.label} is ${band.damageFloor}% or a stronger weapon base.`));
     } else if (physicalProfile && band.damageFloor > 0
       && (physicalDamage.total >= band.damageFloor || (weaponAverage != null && weaponAverage >= band.weaponFloor))) {
-      add('dano-fisico-ok', 'good', 8, 'Dano físico presente nos itens',
-        `Dano físico dos itens: ${Math.round(physicalDamage.total)}% aumentado${weaponAverage != null ? ` e arma com média ${Math.round(weaponAverage)}` : ''}, dentro da referência para ${band.label}.`);
+      add('dano-fisico-ok', 'good', 8, t('Dano físico presente nos itens', 'Physical damage present on items'),
+        t(`Dano físico dos itens: ${Math.round(physicalDamage.total)}% aumentado${weaponAverage != null ? ` e arma com média ${Math.round(weaponAverage)}` : ''}, dentro da referência para ${band.label}.`,
+          `Physical damage from items: ${Math.round(physicalDamage.total)}% increased${weaponAverage != null ? ` and weapon averaging ${Math.round(weaponAverage)}` : ''}, within the reference for ${band.label}.`));
     }
     if (!spellProfile && !physicalProfile && cleanLevel >= 20) {
-      add('dano-desconhecido', 'info', 25, 'Não dá para saber seu dano principal só pelos itens',
-        'Não apareceu dano de feitiço nem dano físico claro nas peças importadas. Se seu dano vem de lacaios, totem, dano elemental ou da árvore/gemas, esta parte fica sem veredito.');
+      add('dano-desconhecido', 'info', 25, t('Não dá para saber seu dano principal só pelos itens', 'Cannot tell your main damage from items alone'),
+        t('Não apareceu dano de feitiço nem dano físico claro nas peças importadas. Se seu dano vem de lacaios, totem, dano elemental ou da árvore/gemas, esta parte fica sem veredito.',
+          'No clear spell damage or physical damage showed up on the imported pieces. If your damage comes from minions, a totem, elemental damage or the tree/gems, this part gets no verdict.'));
     }
   }
 
@@ -1215,12 +1297,14 @@ export function analyzeOwnGear(gear, options = {}) {
     .filter((def) => !['weapon2', 'flask1', 'flask2', 'charm1', 'charm2'].includes(def.id))
     .filter((def) => !gear?.items?.[def.id]);
   if (items.length && importantEmpty.length) {
-    add('slots-vazios', 'alert', 65, 'Tem espaço importante vazio',
-      `Sem peça salva em: ${importantEmpty.map((def) => def.label).join(', ')}. Capture com F8 se já estiver equipado; se estiver vazio no jogo, é ganho fácil.`);
+    add('slots-vazios', 'alert', 65, t('Tem espaço importante vazio', 'An important slot is empty'),
+      t(`Sem peça salva em: ${importantEmpty.map((def) => slotLabel(def.id)).join(', ')}. Capture com F8 se já estiver equipado; se estiver vazio no jogo, é ganho fácil.`,
+        `No piece saved in: ${importantEmpty.map((def) => slotLabel(def.id)).join(', ')}. Capture it with F8 if it is already equipped; if it is empty in game, it is an easy gain.`));
   }
   if (items.length && cleanLevel >= 20 && gear?.items?.boots && !movement.found) {
-    add('sem-velocidade', 'attention', 40, 'Botas sem velocidade de movimento',
-      'Nas botas importadas não aparece velocidade de movimento. Para subir de nível e farmar, esse mod costuma valer mais que um número pequeno de defesa.');
+    add('sem-velocidade', 'attention', 40, t('Botas sem velocidade de movimento', 'Boots without movement speed'),
+      t('Nas botas importadas não aparece velocidade de movimento. Para subir de nível e farmar, esse mod costuma valer mais que um número pequeno de defesa.',
+        'Your imported boots show no movement speed. For leveling and farming, that mod is usually worth more than a small defense number.'));
   }
   if (items.length && cleanLevel) {
     const weak = MY_GEAR_SLOTS
@@ -1235,14 +1319,16 @@ export function analyzeOwnGear(gear, options = {}) {
       })
       .slice(0, 3);
     if (weak.length) {
-      add('pecas-velhas', 'attention', 45, 'Peça antiga para o seu nível',
-        `${weak.map(({ def, item }) => `${def.label} (${item.name})`).join(', ')} parece de faixa bem abaixo do nível ${cleanLevel} e com poucos modificadores. É candidata natural a troca.`);
+      add('pecas-velhas', 'attention', 45, t('Peça antiga para o seu nível', 'Outdated piece for your level'),
+        t(`${weak.map(({ def, item }) => `${slotLabel(def.id)} (${item.name})`).join(', ')} parece de faixa bem abaixo do nível ${cleanLevel} e com poucos modificadores. É candidata natural a troca.`,
+          `${weak.map(({ def, item }) => `${slotLabel(def.id)} (${item.name})`).join(', ')} looks well below level ${cleanLevel} range and has few modifiers. A natural candidate to replace.`));
     }
   }
   if (account.partial && items.length) {
-    const missing = account.missing.map((key) => RESISTANCE_PART_LABELS[key].toLowerCase()).join(' e ');
-    add('conta-parcial', 'info', 20, 'Conta de resistências parcial',
-      `Falta dado de ${missing}; o total real pode estar maior. Importar o personagem por código ou marcar o Guia da Campanha completa essa parte.`);
+    const missing = account.missing.map((key) => RESISTANCE_PART_LABELS[key].toLowerCase()).join(t(' e ', ' and '));
+    add('conta-parcial', 'info', 20, t('Conta de resistências parcial', 'Partial resistance account'),
+      t(`Falta dado de ${missing}; o total real pode estar maior. Importar o personagem por código ou marcar o Guia da Campanha completa essa parte.`,
+        `Missing data for ${missing}; the real total may be higher. Importing your character by code or checking off the Campaign Guide completes this part.`));
   }
 
   findings.sort((a, b) => b.priority - a.priority);
@@ -1273,8 +1359,10 @@ export function analyzeOwnGear(gear, options = {}) {
     },
     findings,
     referenceNote: band
-      ? `Referência do app para ${band.label} (nível ${band.min}–${band.max}): resistências perto de ${band.resistanceFloor}, vida + Escudo de Energia dos itens a partir de ${band.poolFloor} e dano principal a partir de ${band.damageFloor}%. É faixa larga para achar buraco evidente, não média de meta.`
-      : 'Sem nível informado, o app não aplica faixa de referência nem inventa média.',
+      ? t(`Referência do app para ${band.label} (nível ${band.min}–${band.max}): resistências perto de ${band.resistanceFloor}, vida + Escudo de Energia dos itens a partir de ${band.poolFloor} e dano principal a partir de ${band.damageFloor}%. É faixa larga para achar buraco evidente, não média de meta.`,
+        `App reference for ${band.label} (level ${band.min}–${band.max}): resistances near ${band.resistanceFloor}, life + Energy Shield from items from ${band.poolFloor} up, and main damage from ${band.damageFloor}% up. It is a broad range to spot an obvious hole, not a meta average.`)
+      : t('Sem nível informado, o app não aplica faixa de referência nem inventa média.',
+        'With no level entered, the app applies no reference range and invents no average.'),
   };
 }
 
@@ -1282,11 +1370,13 @@ export function analyzeOwnGear(gear, options = {}) {
 
 // Titulo leigo da build colada: classe, ascendencia e habilidade
 // principal quando o codigo traz. Ex.: "Witch · Infernalist ·
-// Dark Consequence". A tela traduz na exibicao.
+// Dark Consequence". A tela traduz na exibicao. Sem partes, titulo
+// vazio: o rotulo ("Build colada aqui") e da tela, no idioma atual —
+// texto guardado na sessao nao pode congelar o idioma da importacao.
 export function compareBuildTitle(build) {
   const parts = [build?.className, build?.ascendancyName, build?.skills?.[0]?.name]
     .filter((part) => typeof part === 'string' && part.trim());
-  return parts.length ? parts.join(' · ') : 'Build colada aqui';
+  return parts.join(' · ');
 }
 
 export function sanitizeResistances(raw) {
@@ -1305,7 +1395,7 @@ function sanitizeCompareBuild(entry) {
   if (!items.length) return null;
   const level = Number(entry.level);
   return {
-    title: typeof entry.title === 'string' && entry.title ? entry.title : 'Build colada aqui',
+    title: typeof entry.title === 'string' ? entry.title : '',
     // Nivel 1 e o padrao de codigo sem nivel: nao vale como nivel real.
     level: Number.isFinite(level) && level > 1 ? Math.min(100, Math.round(level)) : null,
     sourceLabel: typeof entry.sourceLabel === 'string' ? entry.sourceLabel : '',

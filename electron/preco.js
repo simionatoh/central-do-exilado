@@ -10,6 +10,16 @@ const path = require('path');
 
 const BASE = 'https://br.pathofexile.com';
 
+// Idioma ativo da interface: o preload avisa o main a partir do
+// localStorage da tela (central_idioma) e ele guarda em
+// global.__centralLanguage. Padrao portugues (testes em node e
+// qualquer falha do aviso). t(pt, en) espelha o t() de src/i18n.mjs,
+// que nao e importavel aqui (CommonJS x ESM). A busca de preco
+// continua no endpoint brasileiro (casa com o texto do item copiado
+// do cliente pt-BR); so a exibicao do overlay muda de idioma.
+const idiomaAtual = () => (global.__centralLanguage === 'en' ? 'en' : 'pt');
+const t = (pt, en) => (idiomaAtual() === 'en' ? en : pt);
+
 // Liga ativa do app (a mesma do seletor nas telas): fica gravada no
 // estado do bau, que a interface atualiza a cada troca de liga e na
 // abertura (validacao da liga atual). Solo Self-Found nao tem
@@ -101,7 +111,7 @@ async function aguardarLimite(caminho) {
     if (esperaMs <= 0) break;
     await espera(Math.min(esperaMs, 30000));
     if (Date.now() < pol.bloqueadoAte && pol.bloqueadoAte - Date.now() > 30000) {
-      throw new Error('Limite de consultas. Aguarde ' + Math.ceil((pol.bloqueadoAte - Date.now()) / 1000) + ' s');
+      throw new Error(t('Limite de consultas. Aguarde ', 'Query limit reached. Wait ') + Math.ceil((pol.bloqueadoAte - Date.now()) / 1000) + ' s');
     }
   }
   pol.tempos.push(Date.now());
@@ -120,13 +130,14 @@ function observarLimite(caminho, headers) {
   if (restricao > 0) pol.bloqueadoAte = Math.max(pol.bloqueadoAte, Date.now() + restricao * 1000);
 }
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-const fmtNum = (n) => Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+const fmtNum = (n) => Number(n).toLocaleString(idiomaAtual() === 'en' ? 'en-US' : 'pt-BR', { maximumFractionDigits: 2 });
 const escapar = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const ehItem = (t) => /^(Classe do Item|Item Class):/.test(t || '');
 const normalizar = (s) => s.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, '$1').toLowerCase()
   .replace(/\+/g, '').replace(/\s+/g, ' ').trim();
 
 let moedas = null;
+let moedasEn = null;
 
 let origem = null, vigia = null;
 const TOLERANCIA = 30; // pixels que o mouse pode mexer sem fechar
@@ -175,11 +186,15 @@ function mostrar(dados) {
       + '<div class="p">' + (principal.icone ? '<img src="' + principal.icone + '" onerror="this.remove()">' : '')
        + fmtNum(principal.mediana) + '</div>'
       + '<div class="m">' + escapar(principal.nome) + '</div>'
-      + '<div class="s">de ' + principal.min + ' a ' + principal.max + ' · mediana de '
-      + principal.qtd + ' anúncios</div>'
+      + '<div class="s">' + t(
+        'de ' + principal.min + ' a ' + principal.max + ' · mediana de ' + principal.qtd + ' anúncios',
+        'from ' + principal.min + ' to ' + principal.max + ' · median of ' + principal.qtd + ' listings',
+      ) + '</div>'
       + '<div class="ch">' + principal.valores.slice(0, 6).map((v) => '<span>' + fmtNum(v) + '</span>').join('') + '</div>'
-      + outras.map((o) => '<div class="s">Também: ' + o.qtd + ' anúncio(s) por volta de ' + fmtNum(o.mediana)
-        + ' ' + escapar(o.nome) + '</div>').join('')
+      + outras.map((o) => '<div class="s">' + t(
+        'Também: ' + o.qtd + ' anúncio(s) por volta de ' + fmtNum(o.mediana) + ' ' + escapar(o.nome),
+        'Also: ' + o.qtd + ' listing(s) around ' + fmtNum(o.mediana) + ' ' + escapar(o.nome),
+      ) + '</div>').join('')
       + dados.avisos.map((a) => '<div class="a">⚠ ' + escapar(a) + '</div>').join('')
       + '<div class="r">' + escapar(dados.rodape) + '</div>';
   }
@@ -212,9 +227,9 @@ async function api(caminho, corpo) {
       pol.bloqueadoAte = Math.max(pol.bloqueadoAte, Date.now() + s * 1000);
       politicas.set(nome, pol);
     }
-    throw new Error('Limite de consultas. Aguarde ' + s + ' s');
+    throw new Error(t('Limite de consultas. Aguarde ', 'Query limit reached. Wait ') + s + ' s');
   }
-  if (!r.ok) throw new Error('Mercado respondeu ' + r.status + ': ' + (await r.text()).slice(0, 120));
+  if (!r.ok) throw new Error(t('Mercado respondeu ', 'Market responded ') + r.status + ': ' + (await r.text()).slice(0, 120));
   return r.json();
 }
 
@@ -244,7 +259,7 @@ function interpretar(texto, { bases, mods }) {
   const raridade = cabecalho.find((l) => /^(Rarity|Raridade):/i.test(l)) || '';
   const classe = cabecalho[0] || '';
   const nomes = cabecalho.filter((l) => !l.includes(':'));
-  if (!nomes.length) throw new Error('Nome do item não encontrado');
+  if (!nomes.length) throw new Error(t('Nome do item não encontrado', 'Item name not found'));
   const ultimo = nomes[nomes.length - 1];
 
   if (/[uú]nic/i.test(raridade) && nomes.length > 1) {
@@ -253,7 +268,7 @@ function interpretar(texto, { bases, mods }) {
   let base = ultimo;
   if (/m[aá]gic/i.test(raridade)) {
     base = bases.find((b) => ultimo.includes(b));
-    if (!base) throw new Error('Base não reconhecida: ' + ultimo);
+    if (!base) throw new Error(t('Base não reconhecida: ', 'Unrecognized base: ') + ultimo);
   }
 
   const acessorio = /Amuleto|Anéis|Cinto|Amulet|Ring|Belt/i.test(classe);
@@ -321,9 +336,9 @@ async function verificar() {
   ocupado = true;
   try {
     const texto = await copiar();
-    if (!texto) return mostrar(['Nenhum item copiado', 'Deixe o mouse sobre o item e tente de novo']);
+    if (!texto) return mostrar([t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre o item e tente de novo', 'Hover the mouse over the item and try again')]);
     const item = interpretar(texto, await carregarCatalogo());
-    mostrar([item.titulo, 'Consultando...']);
+    mostrar([item.titulo, t('Consultando...', 'Checking prices...')]);
 
     const ligaAtiva = activeLeague();
     const ligaTrade = tradeLeagueFor(ligaAtiva);
@@ -333,18 +348,39 @@ async function verificar() {
     const buscar = (grupo) => api('search/poe2/' + encodeURIComponent(liga), {
       query: { status: { option: 'online' }, ...item.query, stats: [grupo] }, sort: { price: 'asc' } });
     const total = item.filtros.length;
-    let usados = 'todos os ' + total;
+    let parcial = false;
     let busca = await buscar({ type: 'and', filters: item.filtros });
     if (!busca.result.length && total > 1) {
       busca = await buscar({ type: 'count', value: { min: total - 1 }, filters: item.filtros });
-      usados = 'ao menos ' + (total - 1) + ' de ' + total;
+      parcial = true;
     }
-    if (!busca.result.length) return mostrar([item.titulo, 'Sem anúncios parecidos em ' + liga + (isSsfLeague(ligaAtiva) ? ' (preço de referência: ' + ligaAtiva + ' não tem mercado)' : '')]);
+    if (!busca.result.length) {
+      return mostrar([item.titulo, t(
+        'Sem anúncios parecidos em ' + liga + (isSsfLeague(ligaAtiva) ? ' (preço de referência: ' + ligaAtiva + ' não tem mercado)' : ''),
+        'No similar listings in ' + liga + (isSsfLeague(ligaAtiva) ? ' (reference price: ' + ligaAtiva + ' has no market)' : ''),
+      )]);
+    }
     const dados = await api('fetch/' + busca.result.slice(0, 10).join(',') + '?query=' + busca.id);
 
     if (!moedas) {
       const lista = await api('data/static');
       moedas = new Map(lista.result.flatMap((g) => g.entries).map((e) => [e.id, e]));
+    }
+    // Nome da moeda no overlay: o catalogo brasileiro traz o nome
+    // pt-BR; em English, o mesmo catalogo no endpoint oficial em
+    // ingles (so exibicao, cacheado; se falhar, fica o nome pt-BR).
+    let moedasExibicao = moedas;
+    if (idiomaAtual() === 'en') {
+      if (!moedasEn) {
+        try {
+          const r = await net.fetch('https://www.pathofexile.com/api/trade2/data/static', { headers: HEADERS });
+          if (r.ok) {
+            const listaEn = await r.json();
+            moedasEn = new Map(listaEn.result.flatMap((g) => g.entries).map((e) => [e.id, e]));
+          }
+        } catch (e) { /* sem nome EN: usa o pt-BR mesmo */ }
+      }
+      if (moedasEn) moedasExibicao = moedasEn;
     }
     const grupos = {};
     for (const r of dados.result) {
@@ -354,21 +390,37 @@ async function verificar() {
     const linhas = Object.entries(grupos).sort((a, b) => b[1].length - a[1].length).map(([id, v]) => {
       v.sort((a, b) => a - b);
       const m = Math.floor(v.length / 2);
-      const moeda = moedas.get(id) || {};
+      const moeda = moedasExibicao.get(id) || moedas.get(id) || {};
       return { nome: moeda.text || id, icone: moeda.image ? 'https://web.poecdn.com' + moeda.image : '',
         mediana: v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2,
         min: v[0], max: v[v.length - 1], qtd: v.length, valores: v };
     });
-    if (!linhas.length) return mostrar([item.titulo, 'Anúncios sem preço']);
+    if (!linhas.length) return mostrar([item.titulo, t('Anúncios sem preço', 'Listings without a price')]);
     const avisos = [];
-    if (linhas[0].qtd < 4) avisos.push('Poucos anúncios: confira antes de vender');
-    if (usados.startsWith('ao menos')) avisos.push('Comparação parcial: ' + usados + ' modificadores');
-    if (item.faltaram) avisos.push(item.faltaram + ' modificador(es) fora da busca');
+    if (linhas[0].qtd < 4) avisos.push(t('Poucos anúncios: confira antes de vender', 'Few listings: check before selling'));
+    if (parcial) {
+      avisos.push(t(
+        'Comparação parcial: ao menos ' + (total - 1) + ' de ' + total + ' modificadores',
+        'Partial comparison: at least ' + (total - 1) + ' of ' + total + ' modifiers',
+      ));
+    }
+    if (item.faltaram) {
+      avisos.push(t(
+        item.faltaram + ' modificador(es) fora da busca',
+        item.faltaram + ' modifier(s) left out of the search',
+      ));
+    }
     const cor = item.query.name ? '#aeb6fa' : item.titulo.includes(' - ') ? '#8b94f7' : '#c3c8fb';
-    mostrar({ titulo: item.titulo, cor, linhas, avisos, rodape: (isSsfLeague(ligaAtiva) ? ligaAtiva + ' · preço de referência de ' + liga : liga) + ' · tire o mouse para fechar' });
+    mostrar({
+      titulo: item.titulo, cor, linhas, avisos,
+      rodape: t(
+        (isSsfLeague(ligaAtiva) ? ligaAtiva + ' · preço de referência de ' + liga : liga) + ' · tire o mouse para fechar',
+        (isSsfLeague(ligaAtiva) ? ligaAtiva + ' · reference price from ' + liga : liga) + ' · move the mouse away to close',
+      ),
+    });
   } catch (e) {
     console.error(e);
-    mostrar(['Erro', e.message]);
+    mostrar([t('Erro', 'Error'), e.message]);
   } finally {
     ocupado = false;
     if (pendente) { pendente = false; verificar(); }
@@ -398,17 +450,17 @@ function registrarCapturaEquipamento(getWindow, ipcMain) {
       try {
         const texto = await copiar();
         if (!texto) {
-          mostrar(['Nenhum item copiado', 'Deixe o mouse sobre a peça equipada e aperte F8 de novo']);
+          mostrar([t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre a peça equipada e aperte F8 de novo', 'Hover the mouse over the equipped piece and press F8 again')]);
           return;
         }
         const win = getWindow && getWindow();
         if (win && !win.isDestroyed()) {
           win.webContents.send('gear:capture-item', texto);
         } else {
-          mostrar(['Item lido', 'Abra a aba Meu equipamento para conferir']);
+          mostrar([t('Item lido', 'Item read'), t('Abra a aba Meu equipamento para conferir', 'Open the My Gear tab to check')]);
         }
       } catch (e) {
-        mostrar(['Erro ao ler o item', e.message]);
+        mostrar([t('Erro ao ler o item', 'Error reading the item'), e.message]);
       } finally {
         capturandoEquipamento = false;
       }
@@ -424,4 +476,4 @@ function registrarCapturaEquipamento(getWindow, ipcMain) {
   }
 }
 
-module.exports = { CURRENT_LEAGUE, tradeLeagueFor, isSsfLeague, registrarCapturaEquipamento, parseRateLimit, esperaRateLimit, ESPACAMENTO_MS };
+module.exports = { CURRENT_LEAGUE, tradeLeagueFor, isSsfLeague, registrarCapturaEquipamento, parseRateLimit, esperaRateLimit, ESPACAMENTO_MS, t, idiomaAtual };

@@ -41,6 +41,14 @@ const { app, desktopCapturer, globalShortcut, screen } = electron;
 const path = require('path');
 const fs = require('fs');
 
+// Idioma ativo da interface: o preload avisa o main a partir do
+// localStorage da tela (central_idioma) e ele guarda em
+// global.__centralLanguage. Padrao portugues (testes em node e
+// qualquer falha do aviso). t(pt, en) espelha o t() de src/i18n.mjs,
+// que nao e importavel aqui (CommonJS x ESM).
+const idiomaAtual = () => (global.__centralLanguage === 'en' ? 'en' : 'pt');
+const t = (pt, en) => (idiomaAtual() === 'en' ? en : pt);
+
 const STATE_PATH = app ? path.join(app.getPath('userData'), 'poe-stash.json') : path.join(__dirname, 'poe-stash.json');
 const REF_H = 1080;
 // Celula (interior azul) de cada slot na referencia: 52x52 px.
@@ -616,7 +624,7 @@ function isMostlyBlack(image) {
 let capturing = false;
 
 async function captureStash(league) {
-  if (capturing) return { ok: false, error: 'Já existe uma leitura em andamento.' };
+  if (capturing) return { ok: false, error: t('Já existe uma leitura em andamento.', 'A reading is already in progress.') };
   capturing = true;
   try {
     const cursor = screen.getCursorScreenPoint();
@@ -634,11 +642,11 @@ async function captureStash(league) {
     });
     const source = sources.find((s) => String(s.display_id) === String(display.id)) || sources[0];
     if (!source || source.thumbnail.isEmpty()) {
-      return { ok: false, error: 'Não consegui capturar a tela. Se o jogo estiver em tela cheia exclusiva, troque para janela sem borda.' };
+      return { ok: false, error: t('Não consegui capturar a tela. Se o jogo estiver em tela cheia exclusiva, troque para janela sem borda.', 'I could not capture the screen. If the game is in exclusive fullscreen, switch to borderless window.') };
     }
     let frame = source.thumbnail;
     if (isMostlyBlack(frame)) {
-      return { ok: false, error: 'A captura veio preta (tela cheia exclusiva costuma causar isso). Use janela sem borda e tente de novo.' };
+      return { ok: false, error: t('A captura veio preta (tela cheia exclusiva costuma causar isso). Use janela sem borda e tente de novo.', 'The capture came out black (exclusive fullscreen usually causes this). Use borderless window and try again.') };
     }
     const size = frame.getSize();
     const state = readState();
@@ -675,7 +683,7 @@ async function captureStash(league) {
     // direto se limpa, pendente se duvidosa) e persiste o estado.
     return { ok: true, reading, matched, total: SLOTS.length, empty: emptySlots.length, detection: reading.detection };
   } catch (e) {
-    return { ok: false, error: 'Erro na leitura da stash: ' + e.message };
+    return { ok: false, error: t('Erro na leitura da stash: ', 'Error reading the stash: ') + e.message };
   } finally {
     capturing = false;
   }
@@ -713,4 +721,6 @@ module.exports = {
   classifyCount,
   readAllSlots,
   countsFromSlotValues,
+  t,
+  idiomaAtual,
 };

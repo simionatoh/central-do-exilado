@@ -34,7 +34,7 @@ import GearPanel from './GearPanel.jsx';
 import SourcesToggle from './SourcesToggle.jsx';
 import { missingGearNote } from './gearLogic.mjs';
 import { activeBuildGearSession, buildTabSession } from './sessionReset.mjs';
-import { tr, translateText, matchesTranslated, TRANSLATION_NOTE, TRANSLATION_SOURCES } from './i18n.mjs';
+import { t, getLanguage, tr, translateText, matchesTranslated, TRANSLATION_NOTE, TRANSLATION_SOURCES } from './i18n.mjs';
 import {
   IMPORT_SOURCES,
   detectImportSource,
@@ -59,6 +59,129 @@ import {
 // arvore unificada (ascendencia no centro, como no jogo). Interface em pt-BR, nomes do jogo em
 // ingles, como no resto do app.
 
+
+
+// Textos conhecidos que chegam prontos de outros modulos (dicas e
+// instrucoes de importacao, nota de build sem itens/gemas, mensagem
+// do painel do guia, rotulos das fontes de traducao) em portugues:
+// a exibicao volta para o ingles no modo English. Se o modulo passar
+// a entregar o texto ja no idioma atual, o mapa reverso casa o
+// ingles e o portugues volta ao trocar de volta. Mensagens guardadas
+// em estado (erros) tambem passam por aqui na renderizacao, entao
+// trocar o idioma com o erro na tela traduz o erro junto. Nomes do
+// jogo seguem por tr()/translateText(); dado salvo nao muda.
+const EXTERNAL_TEXT_EN = {
+  // importSources.mjs: fontes, dicas e instrucoes do guia
+  'Arquivo baixado (.build / .zip)': 'Downloaded file (.build / .zip)',
+  'Arquivo de build (.build)': 'Build file (.build)',
+  'Cole o código longo gerado em Import/Export Build → Generate (ou o XML da build).':
+    'Paste the long code generated in Import/Export Build → Generate (or the build XML).',
+  'Cole o link https://pobb.in/… que o app busca o código sozinho.':
+    'Paste the https://pobb.in/… link and the app fetches the code by itself.',
+  'Link maxroll.gg/poe2/pob/… importa direto. Link do guia/planner: o app te mostra onde copiar o código.':
+    'A maxroll.gg/poe2/pob/… link imports directly. Guide/planner link: the app shows you where to copy the code.',
+  'Cole o link da página do seu personagem que o app importa ele inteiro, com nome. Link poe.ninja/poe2/pob/… também importa direto.':
+    'Paste the link to your character page and the app imports it whole, with its name. A poe.ninja/poe2/pob/… link also imports directly.',
+  'Cole o link do guia que o app te mostra onde copiar o código — ou baixar o arquivo da build, quando o guia só tem “Export Planner”.':
+    'Paste the guide link and the app shows you where to copy the code — or download the build file, when the guide only has “Export Planner”.',
+  'Guia sem código para copiar? Baixe pelo “Export Planner” / “Download Build File” e importe o arquivo aqui, pelo botão ou arrastando.':
+    'Guide with no code to copy? Download it via “Export Planner” / “Download Build File” and import the file here, with the button or by dragging it.',
+  'Abra o guia no Mobalytics (o link que você colou fica guardado como fonte aqui).':
+    'Open the guide on Mobalytics (the link you pasted stays saved as the source here).',
+  'No guia, procure a caixa "Build Planner Export" (geralmente à direita, no topo). Se tiver "Copy Code", clique e copie o código do Path of Building. Alguns guias também trazem um link pobb.in no texto — ele serve igual.':
+    'In the guide, look for the "Build Planner Export" box (usually on the right, at the top). If it has "Copy Code", click it and copy the Path of Building code. Some guides also include a pobb.in link in the text — that works too.',
+  'Se não tiver "Copy Code" e só tiver "Export Planner" / "Download Build File", baixe o arquivo da build (vem .build ou .zip com os arquivos dentro).':
+    'If there is no "Copy Code" and only "Export Planner" / "Download Build File", download the build file (it comes as .build or .zip with the files inside).',
+  'Volte aqui: cole o código neste mesmo campo e clique em Importar — ou clique em "Importar arquivo baixado" e escolha o arquivo que baixou.':
+    'Come back here: paste the code into this same field and click Import — or click "Import downloaded file" and choose the file you downloaded.',
+  'Abra o guia no Maxroll (o link que você colou fica guardado como fonte aqui).':
+    'Open the guide on Maxroll (the link you pasted stays saved as the source here).',
+  'No planner/export do guia, copie o link PoB da build (começa com maxroll.gg/poe2/pob/…) ou o código do Path of Building, se o guia mostrar um.':
+    'In the guide planner/export, copy the build PoB link (it starts with maxroll.gg/poe2/pob/…) or the Path of Building code, if the guide shows one.',
+  'Volte aqui, apague o link do guia, cole o link PoB ou o código neste mesmo campo e clique em Importar.':
+    'Come back here, delete the guide link, paste the PoB link or the code into this same field and click Import.',
+  'Na página do personagem no poe.ninja, copie o código em "Import Code for Path of Building" (botão de copiar ao lado do código; também aparece como "Copy PoB Code").':
+    'On the character page on poe.ninja, copy the code under "Import Code for Path of Building" (copy button next to the code; it also shows as "Copy PoB Code").',
+  'Volte aqui e cole o código neste mesmo campo.':
+    'Come back here and paste the code into this same field.',
+  'Clique em Importar.': 'Click Import.',
+  'Esse link eu não reconheço. Aceito código do Path of Building, links do pobb.in, do Maxroll (maxroll.gg/poe2/pob/…), do poe.ninja (poe.ninja/poe2/pob/…), links de guia do Mobalytics, Maxroll e poe.ninja e o arquivo baixado do guia (.build ou .zip, pelo botão “Importar arquivo baixado”).':
+    'I do not recognize that link. I accept a Path of Building code, pobb.in links, Maxroll links (maxroll.gg/poe2/pob/…), poe.ninja links (poe.ninja/poe2/pob/…), Mobalytics, Maxroll and poe.ninja guide links, and the file downloaded from the guide (.build or .zip, via the “Import downloaded file” button).',
+  // gearLogic.mjs: nota de build sem itens/gemas
+  'O código desta build de referência veio sem informações de itens e gemas, por isso a aba Habilidades e Equipamentos não aparece aqui.':
+    'The code for this reference build came without item and gem information, so the Skills and Equipment tab does not show up here.',
+  'Esta build veio sem informações de itens e gemas, por isso a aba Habilidades e Equipamentos não aparece aqui. Se o guia tiver um código completo da build, importe ele para ver os itens e as gemas nesta tela.':
+    'This build came without item and gem information, so the Skills and Equipment tab does not show up here. If the guide has a complete build code, import it to see the items and gems on this screen.',
+  'Esta build veio com os itens, mas sem as gemas de habilidade. Por isso você vê os equipamentos aqui, mas não a parte das habilidades.':
+    'This build came with the items, but without the skill gems. That is why you see the equipment here, but not the skills part.',
+  'Esta build veio com as gemas de habilidade, mas sem os itens. Por isso você vê as habilidades aqui, mas não os equipamentos.':
+    'This build came with the skill gems, but without the items. That is why you see the skills here, but not the equipment.',
+  // buildLogic.mjs: mensagem do painel do guia (referencia so-guia)
+  'Esta referência ainda não tem código público no pacote do app, então a árvore não preenche automaticamente e não há aba de equipamentos para mostrar: sem o código da build, o app não tem os itens e as gemas dela.':
+    'This reference does not have a public code in the app package yet, so the tree does not fill in automatically and there is no equipment tab to show: without the build code, the app does not have its items and gems.',
+  // Erros gerados nesta aba e guardados em estado: o par nos dois
+  // idiomas deixa a renderizacao acompanhar a troca de idioma.
+  'Cole um código do Path of Building ou um link de build (pobb.in, Maxroll, poe.ninja, Mobalytics).':
+    'Paste a Path of Building code or a build link (pobb.in, Maxroll, poe.ninja, Mobalytics).',
+  'Não consegui ler essa build. Confira se o código é do Path of Building 2 e tente de novo.':
+    'I could not read that build. Check that the code is from Path of Building 2 and try again.',
+  'Não consegui ler essa build.': 'I could not read that build.',
+  'Não consegui ler esse arquivo de build.': 'I could not read that build file.',
+  'Não consegui ler a segunda build.': 'I could not read the second build.',
+  'A árvore de passivas só carrega dentro do app (Electron).':
+    'The passive tree only loads inside the app (Electron).',
+  'Não foi possível carregar a árvore de passivas.':
+    'Could not load the passive tree.',
+  'Não foi possível preparar as builds de referência; a validação segue sem comparação com elas.':
+    'Could not prepare the reference builds; validation continues without comparing against them.',
+  'A validação falhou para essa build. Confira o código/etapa e tente de novo.':
+    'Validation failed for this build. Check the code/stage and try again.',
+  'Não foi possível comparar as builds.': 'Could not compare the builds.',
+  // i18n.mjs: rotulos das fontes de traducao
+  'GGG — notas oficiais em português (br.pathofexile.com)':
+    'GGG — official notes in Portuguese (br.pathofexile.com)',
+  'GGG — lançamento 1.0 em português (br.pathofexile2.com)':
+    'GGG — 1.0 launch in Portuguese (br.pathofexile2.com)',
+  'PoE2DB em português (texto do cliente pt-BR)':
+    'PoE2DB in Portuguese (pt-BR client text)',
+  'Guia de moedas em português (nomes do cliente)':
+    'Currency guide in Portuguese (client names)',
+  'Glossário em português': 'Glossary in Portuguese',
+  'GGG — Protetores da Chama (Ordem dos Protetores da Chama)':
+    'GGG — Keepers of the Flame (Order of the Keepers of the Flame)',
+  'PoE2DB em português — Consequência Sombria':
+    'PoE2DB in Portuguese — Dark Consequence',
+  'PoE2DB em português — Espírito do Urso':
+    'PoE2DB in Portuguese — Spirit of the Bear',
+  'PoE2DB em português — árvore de passivas (nós e estatísticas)':
+    'PoE2DB in Portuguese — passive skill tree (nodes and stats)',
+  'PoE2DB em português — gemas de habilidade e reforço':
+    'PoE2DB in Portuguese — skill and support gems',
+  'PoE2DB em português — itens únicos e bases':
+    'PoE2DB in Portuguese — unique items and bases',
+};
+
+const EXTERNAL_TEXT_PT = Object.fromEntries(
+  Object.entries(EXTERNAL_TEXT_EN).map(([pt, en]) => [en, pt]),
+);
+
+function localizeExternal(text) {
+  if (!text) return text;
+  if (EXTERNAL_TEXT_EN[text]) return t(text, EXTERNAL_TEXT_EN[text]);
+  if (EXTERNAL_TEXT_PT[text]) return t(EXTERNAL_TEXT_PT[text], text);
+  return text;
+}
+
+// Nome de no vindo da logica pode ser o rotulo generico em portugues
+// ('Passiva', 'Inicio de outra classe') ou o nome do jogo em ingles:
+// nos dois idiomas sai o rotulo certo e o nome original/traduzido.
+const NODE_LABEL_EN = { Passiva: 'Passive', 'Início de outra classe': 'Other class start' };
+const NODE_LABEL_PT = { Passive: 'Passiva', 'Other class start': 'Início de outra classe' };
+
+function localizeNodeName(name) {
+  if (!name) return name;
+  return t(NODE_LABEL_PT[name] || tr(name), NODE_LABEL_EN[name] || name);
+}
 
 const ART_BASE_URL = 'https://raw.githubusercontent.com/grindinggear/poe2-skilltree-export/main/assets/';
 
@@ -152,13 +275,13 @@ function cleanStat(stat) {
 
 function nodeTypeLabel(node) {
   if (!node) return '';
-  if (node.isKeystone) return 'Passiva Fundamental';
-  if (node.isAscendancyStart) return 'Início da ascendência';
-  if (node.isNotable) return 'Notável';
-  if (node.isJewelSocket) return 'Encaixe de Joia';
-  if (node.isMastery) return 'Maestria';
-  if (node.classStartIndex != null) return 'Início de classe';
-  return 'Passiva';
+  if (node.isKeystone) return t('Passiva Fundamental', 'Keystone');
+  if (node.isAscendancyStart) return t('Início da ascendência', 'Ascendancy start');
+  if (node.isNotable) return t('Notável', 'Notable');
+  if (node.isJewelSocket) return t('Encaixe de Joia', 'Jewel Socket');
+  if (node.isMastery) return t('Maestria', 'Mastery');
+  if (node.classStartIndex != null) return t('Início de classe', 'Class start');
+  return t('Passiva', 'Passive');
 }
 
 // Lista de ids pode vir como array de ids, de objetos {nodeId,...} ou Set.
@@ -187,14 +310,18 @@ function weaponLabel(weaponType) {
 }
 
 function bandLabel(band, level) {
+  const localize = (label) => (label
+    ? t(String(label).replace(/^Levels\b/, 'Níveis').replace(/^Level\b/, 'Nível'),
+      String(label).replace(/^Níveis\b/, 'Levels').replace(/^Nível\b/, 'Level'))
+    : label);
   const b = band && typeof band === 'object' ? band : (LEVEL_BANDS || []).find((x) => x.id === band);
-  if (b && b.label) return b.label;
+  if (b && b.label) return localize(b.label);
   try {
     const byLevel = bandForLevel(level);
-    if (byLevel && byLevel.label) return byLevel.label;
+    if (byLevel && byLevel.label) return localize(byLevel.label);
     if (typeof byLevel === 'string') {
       const found = (LEVEL_BANDS || []).find((x) => x.id === byLevel);
-      if (found) return found.label;
+      if (found) return localize(found.label);
     }
   } catch (e) { /* faixa desconhecida: mostra so o nivel */ }
   return null;
@@ -233,14 +360,15 @@ async function decodeInput(text, pendingSource = null, treeIndex = null) {
   const trimmed = String(text || '').trim();
   const detected = detectImportSource(trimmed);
   if (detected.kind === 'empty') {
-    throw new Error('Cole um código do Path of Building ou um link de build (pobb.in, Maxroll, poe.ninja, Mobalytics).');
+    throw new Error(t('Cole um código do Path of Building ou um link de build (pobb.in, Maxroll, poe.ninja, Mobalytics).',
+      'Paste a Path of Building code or a build link (pobb.in, Maxroll, poe.ninja, Mobalytics).'));
   }
-  if (detected.kind === 'unsupported') throw new Error(unsupportedLinkMessage());
+  if (detected.kind === 'unsupported') throw new Error(localizeExternal(unsupportedLinkMessage()));
   if (detected.kind === 'link' && !detected.direct) {
-    const err = new Error(
-      `Link do ${detected.label} reconhecido. Esse tipo de página o app não lê sozinho: `
-      + 'copie o código do Path of Building no site (passo a passo abaixo) e cole aqui.',
-    );
+    const err = new Error(t(
+      `Link do ${detected.label} reconhecido. Esse tipo de página o app não lê sozinho: copie o código do Path of Building no site (passo a passo abaixo) e cole aqui.`,
+      `${detected.label} link recognized. The app cannot read this kind of page by itself: copy the Path of Building code on the site (step by step below) and paste it here.`,
+    ));
     err.guide = detected;
     throw err;
   }
@@ -249,20 +377,22 @@ async function decodeInput(text, pendingSource = null, treeIndex = null) {
     build = parseBuildFile(trimmed, treeIndex);
     build.importSource = pendingSource && pendingSource.url
       ? pendingSource
-      : { site: 'arquivo', label: 'Arquivo de build (.build)', url: build.link || null };
+      : { site: 'arquivo', label: t('Arquivo de build (.build)', 'Build file (.build)'), url: build.link || null };
     return build;
   }
   if (detected.kind === 'link') {
     const api = typeof window !== 'undefined' ? window.electronAPI : null;
     const fetchLink = api && (api.fetchBuildLink || api.fetchPobbCode);
     if (typeof fetchLink !== 'function') {
-      throw new Error(`Buscar link do ${detected.label} só funciona dentro do app. Cole o código do Path of Building.`);
+      throw new Error(t(`Buscar link do ${detected.label} só funciona dentro do app. Cole o código do Path of Building.`,
+        `Fetching a ${detected.label} link only works inside the app. Paste the Path of Building code.`));
     }
     const res = await fetchLink(detected.url);
     const code = typeof res === 'string' ? res : res && res.code;
     if (!code) {
       throw new Error((res && res.error)
-        || `Não foi possível buscar a build nesse link do ${detected.label}.`);
+        || t(`Não foi possível buscar a build nesse link do ${detected.label}.`,
+          `Could not fetch the build from that ${detected.label} link.`));
     }
     build = await decodePobCode(code);
     build.importSource = { site: detected.site, label: detected.label, url: detected.url };
@@ -277,7 +407,8 @@ async function decodeInput(text, pendingSource = null, treeIndex = null) {
 
 function assertBuild(build) {
   if (!build || !Array.isArray(build.specs) || !build.specs.length) {
-    throw new Error('Não consegui ler essa build. Confira se o código é do Path of Building 2 e tente de novo.');
+    throw new Error(t('Não consegui ler essa build. Confira se o código é do Path of Building 2 e tente de novo.',
+      'I could not read that build. Check that the code is from Path of Building 2 and try again.'));
   }
   return build;
 }
@@ -336,13 +467,13 @@ export function haloOffset(scale) {
 // conhecer os termos do jogo.
 export function TreeLegend({ allocated, weapon1, weapon2, nextNotableName, onNextNotableClick }) {
   const items = [];
-  if (allocated) items.push(['dot', COLORS.allocated, 'Ponto já pego na sua build']);
-  if (nextNotableName) items.push(['ring', COLORS.nextNotable, `Próximo ponto notável: ${tr(nextNotableName)}`]);
-  if (weapon1) items.push(['dot', COLORS.weapon1, 'Conjunto de Armas 1']);
-  if (weapon2) items.push(['dot', COLORS.weapon2, 'Conjunto de Armas 2']);
+  if (allocated) items.push(['dot', COLORS.allocated, t('Ponto já pego na sua build', 'Point already taken in your build')]);
+  if (nextNotableName) items.push(['ring', COLORS.nextNotable, t(`Próximo ponto notável: ${tr(nextNotableName)}`, `Next notable point: ${tr(nextNotableName)}`)]);
+  if (weapon1) items.push(['dot', COLORS.weapon1, t('Conjunto de Armas 1', 'Weapon Set 1')]);
+  if (weapon2) items.push(['dot', COLORS.weapon2, t('Conjunto de Armas 2', 'Weapon Set 2')]);
   if (!items.length) return null;
   return (
-    <ul className="build-legend" aria-label="O que cada cor da árvore significa">
+    <ul className="build-legend" aria-label={t('O que cada cor da árvore significa', 'What each tree color means')}>
       {items.map(([kind, color, label]) => {
         const content = (
           <>
@@ -362,7 +493,7 @@ export function TreeLegend({ allocated, weapon1, weapon2, nextNotableName, onNex
                 type="button"
                 className="build-legend-next"
                 onClick={onNextNotableClick}
-                title="Já peguei esse ponto — marcar e avançar"
+                title={t('Já peguei esse ponto — marcar e avançar', 'I already took this point — mark it and move on')}
               >
                 {content}
               </button>
@@ -1089,17 +1220,17 @@ function TreeCanvas({
         onPointerLeave={() => { dragRef.current = null; setHover(null); }}
       />
       {interactive && (
-        <div className="build-tree-tools" role="toolbar" aria-label="Controles da árvore de passivas">
+        <div className="build-tree-tools" role="toolbar" aria-label={t('Controles da árvore de passivas', 'Passive tree controls')}>
           <TreeToolButton
             icon="center"
-            label="Centralizar na build"
-            tooltip="Centralizar na build — enquadra os pontos alocados"
+            label={t('Centralizar na build', 'Center on the build')}
+            tooltip={t('Centralizar na build — enquadra os pontos alocados', 'Center on the build — frames the allocated points')}
             onClick={() => { centerOnBuild(); scheduleDraw(); }}
           />
           <TreeToolButton
             icon="fit"
-            label="Ver árvore toda"
-            tooltip="Ver árvore toda — mostra a árvore inteira"
+            label={t('Ver árvore toda', 'See the whole tree')}
+            tooltip={t('Ver árvore toda — mostra a árvore inteira', 'See the whole tree — shows the entire tree')}
             onClick={() => { fitAll(); scheduleDraw(); }}
           />
           {onToggleFullscreen && (
@@ -1108,11 +1239,11 @@ function TreeCanvas({
               buttonRef={fullscreenBtnRef}
               pressed={Boolean(treeFullscreen)}
               label={treeFullscreen
-                ? 'Sair da tela cheia da árvore de passivas'
-                : 'Abrir a árvore de passivas em tela cheia'}
+                ? t('Sair da tela cheia da árvore de passivas', 'Exit passive tree full screen')
+                : t('Abrir a árvore de passivas em tela cheia', 'Open the passive tree in full screen')}
               tooltip={treeFullscreen
-                ? 'Sair da tela cheia — volta para a janela normal (Esc também sai)'
-                : 'Tela cheia — abre a árvore em tela cheia (Esc para sair)'}
+                ? t('Sair da tela cheia — volta para a janela normal (Esc também sai)', 'Exit full screen — back to the normal window (Esc also exits)')
+                : t('Tela cheia — abre a árvore em tela cheia (Esc para sair)', 'Full screen — opens the tree in full screen (Esc to exit)')}
               onClick={onToggleFullscreen}
             />
           )}
@@ -1126,7 +1257,7 @@ function TreeCanvas({
             top: Math.max(8, hover.y + 14),
           }}
         >
-          <div className="build-tooltip-name">{displayName ? displayName(hover.node) : (hover.node.name || 'Passiva')}</div>
+          <div className="build-tooltip-name">{displayName ? displayName(hover.node) : localizeNodeName(hover.node.name || 'Passiva')}</div>
           <div className="build-tooltip-type">{nodeTypeLabel(hover.node)}</div>
           {(hover.node.stats || []).map((stat, i) => (
             <div key={i} className="build-tooltip-stat">
@@ -1151,8 +1282,8 @@ function ChipList({ entries, nodeById, onCenter, extraFor, initial = 40 }) {
       {visible.map((entry) => {
         const id = entryId(entry);
         const node = id ? nodeById.get(id) : null;
-        const name = (entry && typeof entry === 'object' && entry.name)
-          || (node && tr(node.name)) || (id ? `Nó ${id}` : 'Nó');
+        const name = (entry && typeof entry === 'object' && entry.name && localizeNodeName(entry.name))
+          || (node && localizeNodeName(node.name)) || (id ? t(`Nó ${id}`, `Node ${id}`) : t('Nó', 'Node'));
         const extra = extraFor ? extraFor(entry) : null;
         return (
           <button
@@ -1160,7 +1291,7 @@ function ChipList({ entries, nodeById, onCenter, extraFor, initial = 40 }) {
             type="button"
             className="build-chip"
             onClick={() => id && onCenter(id)}
-            title="Centralizar na árvore"
+            title={t('Centralizar na árvore', 'Center on the tree')}
           >
             {name}
             {extra ? <span className="build-chip-extra">{extra}</span> : null}
@@ -1173,7 +1304,7 @@ function ChipList({ entries, nodeById, onCenter, extraFor, initial = 40 }) {
           className="build-btn build-btn-small"
           onClick={() => setExpanded((v) => !v)}
         >
-          {expanded ? 'Mostrar menos' : `Mostrar todos (${list.length})`}
+          {expanded ? t('Mostrar menos', 'Show less') : t(`Mostrar todos (${list.length})`, `Show all (${list.length})`)}
         </button>
       )}
     </div>
@@ -1183,6 +1314,7 @@ function ChipList({ entries, nodeById, onCenter, extraFor, initial = 40 }) {
 // ---------- aba ----------
 
 export default function BuildValidatorTab({ pendingDownload = null, onConsumePendingDownload = null } = {}) {
+  const language = getLanguage();
   // So da sessao: a aba abre limpa a cada abertura do app (modo
   // iniciante, sem selecao nem build importada). Trocar de aba e
   // voltar dentro da sessao mantem o que a pessoa fez.
@@ -1332,16 +1464,16 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
     try {
       const api = window.electronAPI;
       if (!api || typeof api.getBuildTree !== 'function') {
-        throw new Error('A árvore de passivas só carrega dentro do app (Electron).');
+        throw new Error(t('A árvore de passivas só carrega dentro do app (Electron).', 'The passive tree only loads inside the app (Electron).'));
       }
       const res = await api.getBuildTree();
       if (!res || res.error || !res.nodes) {
-        throw new Error((res && res.error) || 'Não foi possível carregar a árvore de passivas.');
+        throw new Error((res && res.error) || t('Não foi possível carregar a árvore de passivas.', 'Could not load the passive tree.'));
       }
       setTreeData(res);
       setTreeMeta({ fetchedAt: res.fetchedAt, fromCache: res.fromCache, stale: res.stale });
     } catch (e) {
-      setTreeError(e.message || 'Não foi possível carregar a árvore de passivas.');
+      setTreeError(e.message || t('Não foi possível carregar a árvore de passivas.', 'Could not load the passive tree.'));
     } finally {
       setTreeLoading(false);
     }
@@ -1357,7 +1489,8 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
       .catch(() => {
         if (!cancelled) {
           setRefs([]);
-          setRefsError('Não foi possível preparar as builds de referência; a validação segue sem comparação com elas.');
+          setRefsError(t('Não foi possível preparar as builds de referência; a validação segue sem comparação com elas.',
+            'Could not prepare the reference builds; validation continues without comparing against them.'));
         }
       });
     return () => { cancelled = true; };
@@ -1468,14 +1601,15 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
         // Erro fica no painel do guia, sem fechar o passo: a pessoa
         // corrige ali mesmo, sem subir a tela nem importar de novo.
         setGuideImportError(e && e.guide
-          ? `Esse é o link da página do ${e.guide.label}, e o site do guia não entrega o código direto para o app. Abra o guia, copie o código da build lá e cole aqui.`
-          : (e.message || 'Não consegui ler essa build.'));
+          ? t(`Esse é o link da página do ${e.guide.label}, e o site do guia não entrega o código direto para o app. Abra o guia, copie o código da build lá e cole aqui.`,
+            `That is the ${e.guide.label} page link, and the guide site does not hand the code directly to the app. Open the guide, copy the build code there and paste it here.`)
+          : (e.message || t('Não consegui ler essa build.', 'I could not read that build.')));
       } else if (e && e.guide) {
         // Link de guia: nao e erro, e o fluxo guiado de copiar o codigo.
         setImportGuide(e.guide);
         setImportError(null);
       } else {
-        setImportError(e.message || 'Não consegui ler essa build.');
+        setImportError(e.message || t('Não consegui ler essa build.', 'I could not read that build.'));
       }
       return false;
     } finally {
@@ -1499,7 +1633,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
       applyImportedBuild(build, file.name, options);
       return true;
     } catch (e) {
-      const message = e.message || 'Não consegui ler esse arquivo de build.';
+      const message = e.message || t('Não consegui ler esse arquivo de build.', 'I could not read that build file.');
       if (options.guideStep || options.guidePanel) setGuideImportError(message);
       else setImportError(message);
       return false;
@@ -1580,7 +1714,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
       className: manual.className,
       ascendancyName: manual.ascendancyName || null,
       specs: [{
-        title: 'Seleção manual',
+        title: t('Seleção manual', 'Manual selection'),
         treeVersion: null,
         classId: treeClassIndex >= 0 ? treeClassIndex : (CLASSES || []).findIndex((c) => c.name === manual.className),
         ascendancyId: asc ? asc.id : null,
@@ -1593,7 +1727,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
       weaponType: manual.weaponType || null,
       source: 'manual',
     };
-  }, [filled, manual, level, treeData]);
+  }, [filled, manual, level, treeData, language]);
 
   const baseBuild = mode === 'manual' ? manualBuild : importedBuild;
   // Build importada ativa: tela so dela — sem erros/avisos de validacao,
@@ -1637,18 +1771,19 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
     try {
       return validateBuild(build, effectiveSpecIndex, treeIndex, importedActive ? [] : refs);
     } catch (e) {
-      return { error: 'A validação falhou para essa build. Confira o código/etapa e tente de novo.' };
+      return { error: t('A validação falhou para essa build. Confira o código/etapa e tente de novo.',
+        'Validation failed for this build. Check the code/stage and try again.') };
     }
-  }, [build, spec, effectiveSpecIndex, treeIndex, refs, importedActive]);
+  }, [build, spec, effectiveSpecIndex, treeIndex, refs, importedActive, language]);
 
   const compareResult = useMemo(() => {
     if (!build || !spec || !compareBuild || !treeIndex) return null;
     try {
       return compareBuilds(build, effectiveSpecIndex, compareBuild, compareSpecIndex, treeIndex);
     } catch (e) {
-      return { error: 'Não foi possível comparar as builds.' };
+      return { error: t('Não foi possível comparar as builds.', 'Could not compare the builds.') };
     }
-  }, [build, spec, effectiveSpecIndex, compareBuild, compareSpecIndex, treeIndex]);
+  }, [build, spec, effectiveSpecIndex, compareBuild, compareSpecIndex, treeIndex, language]);
 
   const runCompare = useCallback(async () => {
     setComparing(true);
@@ -1660,7 +1795,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
       setCompareBuild(other);
       setCompareSpecIndex(pickSpecIndex(other));
     } catch (e) {
-      setCompareError(e.message || 'Não consegui ler a segunda build.');
+      setCompareError(e.message || t('Não consegui ler a segunda build.', 'I could not read the second build.'));
     } finally {
       setComparing(false);
     }
@@ -1706,8 +1841,9 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
   }, [treeIndex, playerClassName]);
   const nodeDisplayName = useCallback((node) => {
     if (node && node.isAscendancyStart && playerAscendancyName) return tr(playerAscendancyName);
-    return tr(displayNodeName(node, { className: playerClassName, classStartId }));
-  }, [playerClassName, playerAscendancyName, classStartId]);
+    return localizeNodeName(displayNodeName(node, { className: playerClassName, classStartId }));
+    // language: trocar o idioma redesenha os rotulos do canvas.
+  }, [playerClassName, playerAscendancyName, classStartId, language]);
 
   // Imagem limpa da classe/ascendencia (so o atlas background-<classe>,
   // baixado/cacheado pelo Electron). Sem arte, o canvas usa o fallback
@@ -2049,7 +2185,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
   const issueGroups = ['erro', 'aviso', 'info']
     .map((severity) => ({ severity, items: issues.filter((i) => i.severity === severity) }))
     .filter((group) => group.items.length);
-  const severityLabel = { erro: 'Erro', aviso: 'Aviso', info: 'Info' };
+  const severityLabel = { erro: t('Erros', 'Errors'), aviso: t('Avisos', 'Warnings'), info: 'Info' };
   const buildKey = build && spec
     ? `${mode}|${build.className}|${build.ascendancyName || ''}|${effectiveSpecIndex}|${toIdArray(spec.nodes).join(',')}`
     : null;
@@ -2059,7 +2195,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
       <h4>{title} ({(entries || []).length})</h4>
       {(entries || []).length ? (
         <ChipList entries={entries} nodeById={nodeById} onCenter={centerNode} initial={60} />
-      ) : <span className="build-muted">Nenhum nó.</span>}
+      ) : <span className="build-muted">{t('Nenhum nó.', 'No nodes.')}</span>}
     </div>
   );
 
@@ -2069,15 +2205,17 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
         <a href={ref.url} target="_blank" rel="noreferrer">{translateText(ref.title)}</a>
       ) : <b>{translateText(ref.title)}</b>}
       <span className="build-muted">
-        {ref.author ? ` · por ${ref.author}` : ''}
+        {ref.author ? t(` · por ${ref.author}`, ` · by ${ref.author}`) : ''}
         {ref.patch ? ` · patch ${ref.patch}` : ''}
         {ref.bandMin != null || ref.bandMax != null
-          ? ` · níveis ${ref.bandMin ?? '?'}–${ref.bandMax ?? '?'}` : ''}
-        {!ref.build ? ' · sem código de árvore (não entra na comparação de nós)' : ''}
+          ? t(` · níveis ${ref.bandMin ?? '?'}–${ref.bandMax ?? '?'}`,
+            ` · levels ${ref.bandMin ?? '?'}–${ref.bandMax ?? '?'}`) : ''}
+        {!ref.build ? t(' · sem código de árvore (não entra na comparação de nós)',
+          ' · no tree code (not included in the node comparison)') : ''}
       </span>
       {ref.pobUrl ? (
         <div className="build-muted">
-          Código PoB público: <a href={ref.pobUrl} target="_blank" rel="noreferrer">{ref.pobUrl}</a>
+          {t('Código PoB público:', 'Public PoB code:')} <a href={ref.pobUrl} target="_blank" rel="noreferrer">{ref.pobUrl}</a>
         </div>
       ) : null}
       {ref.notes ? <div className="build-muted">{translateText(ref.notes)}</div> : null}
@@ -2092,10 +2230,16 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
       const value = check.field === 'weaponType'
         ? weaponLabel(check.referenceValue) : tr(check.referenceValue);
       if (check.match) {
-        parts.push(check.field === 'className' ? 'mesma classe'
-          : check.field === 'ascendancyName' ? 'mesma ascendência' : 'mesma arma');
+        parts.push(check.field === 'className' ? t('mesma classe', 'same class')
+          : check.field === 'ascendancyName' ? t('mesma ascendência', 'same ascendancy')
+            : t('mesma arma', 'same weapon'));
       } else {
-        parts.push(`${check.label} diferente (${value || '—'})`);
+        const fieldPt = check.field === 'className' ? 'classe'
+          : check.field === 'ascendancyName' ? 'ascendência' : 'arma';
+        const fieldEn = check.field === 'className' ? 'class'
+          : check.field === 'ascendancyName' ? 'ascendancy' : 'weapon';
+        parts.push(t(`${fieldPt} diferente (${value || '—'})`,
+          `${fieldEn} differs (${value || '—'})`));
       }
     }
     return parts.join(' · ');
@@ -2112,7 +2256,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
         <span className="build-muted">
           {tr(ref.className)}{ref.ascendancyName ? ` · ${tr(ref.ascendancyName)}` : ''}
           {ref.weaponType ? ` · ${weaponLabel(ref.weaponType)}` : ''}
-          {ref.mainSkill ? ` · habilidade principal: ${tr(ref.mainSkill)}` : ''}
+          {ref.mainSkill ? t(` · habilidade principal: ${tr(ref.mainSkill)}`, ` · main skill: ${tr(ref.mainSkill)}`) : ''}
         </span>
         {showMatchLabel && (
           <span className="build-suggestion-match">{filterMatchLabel(item)}</span>
@@ -2129,8 +2273,10 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
             onClick={() => chooseSuggestion(item)}
           >
             {hasCode
-              ? (applied ? 'Build aplicada na árvore' : 'Usar esta build')
-              : (chosen ? 'Guia selecionado abaixo' : 'Ver guia e habilidades')}
+              ? (applied ? t('Build aplicada na árvore', 'Build applied to the tree')
+                : t('Usar esta build', 'Use this build'))
+              : (chosen ? t('Guia selecionado abaixo', 'Guide selected below')
+                : t('Ver guia e habilidades', 'See guide and skills'))}
           </button>
         </div>
       </div>
@@ -2159,11 +2305,12 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
         source: { site: 'guia', label: guidePanel.title, url: guidePanel.url },
       });
     } else if (action === 'guide-link') {
-      setGuideImportError(
+      setGuideImportError(t(
         `Esse é o link da página do ${detected.label}, e o site do guia não entrega o código direto para o app. Abra o guia, copie o código da build lá e cole aqui — ou baixe o arquivo pelo “Export Planner” e importe ele no botão abaixo.`,
-      );
+        `That is the ${detected.label} page link, and the guide site does not hand the code directly to the app. Open the guide, copy the build code there and paste it here — or download the file via “Export Planner” and import it with the button below.`,
+      ));
     } else if (action === 'unsupported') {
-      setGuideImportError(unsupportedLinkMessage());
+      setGuideImportError(localizeExternal(unsupportedLinkMessage()));
     }
   };
   const handleGuidePaste = (event) => {
@@ -2201,7 +2348,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
   // (e nao achar que importou e "sumiu tudo"). Parcial (so itens ou so
   // gemas) e explicado dentro da propria sub-aba.
   const gearNote = !hasGearContent && gearBuild
-    ? missingGearNote(gearBuild, importedActive ? 'imported' : 'reference')
+    ? localizeExternal(missingGearNote(gearBuild, importedActive ? 'imported' : 'reference'))
     : null;
   // Contadores/arvore/validacao/comparacao so com build de verdade
   // (importada ou sugerida preenchida); selecao manual vazia nao mostra
@@ -2219,9 +2366,11 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
   const levelSlider = importedActive && progression ? (
     <label className="build-field build-level-slider">
       {progressionStage
-        ? `${translateText(progressionStage.title)} · ${allocatedAll.size} pontos`
-        : `${allocatedAll.size} pontos`}
-      {' '}— arraste para ir e voltar pela progressão da build
+        ? t(`${translateText(progressionStage.title)} · ${allocatedAll.size} pontos`,
+          `${translateText(progressionStage.title)} · ${allocatedAll.size} points`)
+        : t(`${allocatedAll.size} pontos`, `${allocatedAll.size} points`)}
+      {' '}{t('— arraste para ir e voltar pela progressão da build',
+        '— drag to go back and forth through the build progression')}
       <input
         type="range"
         min={0}
@@ -2237,7 +2386,8 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
     </label>
   ) : (!importedActive ? (
     <label className="build-field build-level-slider">
-      Nível {level} — arraste para ver a árvore preencher até cada nível
+      {t(`Nível ${level} — arraste para ver a árvore preencher até cada nível`,
+        `Level ${level} — drag to watch the tree fill up to each level`)}
       <input
         type="range"
         min={1}
@@ -2280,31 +2430,37 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
       <p className="tab-description">
         {importedActive
           ? (hasGearContent
-            ? 'Build importada de fonte externa: abaixo estão os pontos, as habilidades, os equipamentos e a árvore dela, do jeito que veio.'
-            : 'Build importada de fonte externa: abaixo estão os pontos e a árvore dela, do jeito que veio.')
-          : 'Começando agora? Diga classe, ascendência, arma e nível que o app sugere uma build comum e já preenche a árvore até o seu nível. Já tem build? Cole o código do Path of Building 2 ou um link de build (pobb.in, Maxroll, poe.ninja, Mobalytics) para ver a árvore dela.'}
+            ? t('Build importada de fonte externa: abaixo estão os pontos, as habilidades, os equipamentos e a árvore dela, do jeito que veio.',
+              'Build imported from an external source: below are its points, skills, equipment and tree, just as it came.')
+            : t('Build importada de fonte externa: abaixo estão os pontos e a árvore dela, do jeito que veio.',
+              'Build imported from an external source: below are its points and tree, just as it came.'))
+          : t('Começando agora? Diga classe, ascendência, arma e nível que o app sugere uma build comum e já preenche a árvore até o seu nível. Já tem build? Cole o código do Path of Building 2 ou um link de build (pobb.in, Maxroll, poe.ninja, Mobalytics) para ver a árvore dela.',
+            'Just starting out? Tell us your class, ascendancy, weapon and level and the app suggests a common build and fills the tree up to your level. Already have a build? Paste the Path of Building 2 code or a build link (pobb.in, Maxroll, poe.ninja, Mobalytics) to see its tree.')}
       </p>
 
-      {treeLoading && <div className="build-banner build-banner-info">Carregando a árvore de passivas…</div>}
+      {treeLoading && <div className="build-banner build-banner-info">{t('Carregando a árvore de passivas…', 'Loading the passive tree…')}</div>}
       {treeError && (
         <div className="build-banner build-banner-erro">
-          <span>{treeError}</span>
+          <span>{localizeExternal(treeError)}</span>
           <button type="button" className="build-btn build-btn-small" onClick={loadTree}>
-            Tentar de novo
+            {t('Tentar de novo', 'Try again')}
           </button>
         </div>
       )}
       {treeData && treeMeta && treeMeta.stale && (
         <div className="build-banner build-banner-aviso">
-          Sem conexão com o servidor da árvore: usando a cópia salva
-          {treeMeta.fetchedAt ? ` de ${new Date(treeMeta.fetchedAt).toLocaleString('pt-BR')}` : ''}
-          {' '}(pode estar desatualizada).
+          {t('Sem conexão com o servidor da árvore: usando a cópia salva',
+            'No connection to the tree server: using the saved copy')}
+          {treeMeta.fetchedAt
+            ? t(` de ${new Date(treeMeta.fetchedAt).toLocaleString('pt-BR')}`,
+              ` from ${new Date(treeMeta.fetchedAt).toLocaleString('en-US')}`) : ''}
+          {t(' (pode estar desatualizada).', ' (it may be out of date).')}
         </div>
       )}
-      {!importedActive && refsError && <div className="build-banner build-banner-aviso">{refsError}</div>}
+      {!importedActive && refsError && <div className="build-banner build-banner-aviso">{localizeExternal(refsError)}</div>}
 
       {hasGearContent && (
-      <div className="build-subtabs" role="tablist" aria-label="Partes de Builds">
+      <div className="build-subtabs" role="tablist" aria-label={t('Partes de Builds', 'Build sections')}>
         <button
           type="button"
           role="tab"
@@ -2312,7 +2468,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
           className={`build-subtab${effectiveSubTab === 'tree' ? ' build-subtab-active' : ''}`}
           onClick={() => setSubTab('tree')}
         >
-          Árvore
+          {t('Árvore', 'Tree')}
         </button>
         <button
           type="button"
@@ -2321,7 +2477,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
           className={`build-subtab${effectiveSubTab === 'gear' ? ' build-subtab-active' : ''}`}
           onClick={() => setSubTab('gear')}
         >
-          Habilidades e Equipamentos
+          {t('Habilidades e Equipamentos', 'Skills and Equipment')}
         </button>
       </div>
       )}
@@ -2334,8 +2490,8 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
         {pendingDownload && (
           <div className="build-banner build-banner-info" role="status">
             <span>
-              Build baixada detectada: <b>{pendingDownload.name}</b>
-              {' '}— quer importar ela aqui?
+              {t('Build baixada detectada:', 'Downloaded build detected:')} <b>{pendingDownload.name}</b>
+              {' '}{t('— quer importar ela aqui?', '— do you want to import it here?')}
             </span>
             <button
               type="button"
@@ -2343,27 +2499,28 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
               disabled={importing}
               onClick={importPendingDownload}
             >
-              {importing ? 'Importando…' : 'Importar agora'}
+              {importing ? t('Importando…', 'Importing…') : t('Importar agora', 'Import now')}
             </button>
             <button
               type="button"
               className="build-btn build-btn-small"
               onClick={() => onConsumePendingDownload && onConsumePendingDownload()}
             >
-              Ignorar
+              {t('Ignorar', 'Ignore')}
             </button>
           </div>
         )}
         <div className="build-row build-import-head">
           {mode === 'import' && importedBuild ? (
             <span className="build-muted">
-              Build importada ativa: <b>{tr(importedBuild.className) || 'Build'}</b>
+              {t('Build importada ativa:', 'Active imported build:')} <b>{tr(importedBuild.className) || 'Build'}</b>
               {importedBuild.ascendancyName ? ` · ${tr(importedBuild.ascendancyName)}` : ''}
-              {` · nível ${level}`}
-              {importedSource ? ` · fonte: ${importedSource.label}` : ''}
+              {t(` · nível ${level}`, ` · level ${level}`)}
+              {importedSource ? t(` · fonte: ${localizeExternal(importedSource.label)}`,
+                ` · source: ${localizeExternal(importedSource.label)}`) : ''}
             </span>
           ) : (
-            <span className="build-muted">Já tem uma build pronta?</span>
+            <span className="build-muted">{t('Já tem uma build pronta?', 'Already have a build ready?')}</span>
           )}
           <button
             type="button"
@@ -2374,30 +2531,33 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
               setImportPanelOpen((open) => !open);
             }}
           >
-            {importPanelOpen ? 'Ocultar importação'
-              : (mode === 'import' && importedBuild ? 'Importar outra build' : 'Importar build')}
+            {importPanelOpen ? t('Ocultar importação', 'Hide import')
+              : (mode === 'import' && importedBuild
+                ? t('Importar outra build', 'Import another build')
+                : t('Importar build', 'Import build'))}
           </button>
           {mode === 'import' && importedBuild && (
             <button type="button" className="build-btn build-btn-small" onClick={() => setMode('manual')}>
-              Início
+              {t('Início', 'Start')}
             </button>
           )}
         </div>
         {importPanelOpen && (
         <>
-        <h3>Importar build</h3>
+        <h3>{t('Importar build', 'Import build')}</h3>
         <ul className="build-import-sources">
           {IMPORT_SOURCES.map((source) => (
             <li key={source.id}>
-              <b>{source.label}</b>
-              <span>{source.hint}</span>
+              <b>{localizeExternal(source.label)}</b>
+              <span>{localizeExternal(source.hint)}</span>
             </li>
           ))}
         </ul>
         <textarea
           className="build-textarea"
           rows={4}
-          placeholder="Cole aqui o código do Path of Building ou o link da build (pobb.in, Maxroll, poe.ninja, Mobalytics) — ou arraste o arquivo baixado do guia (.build/.zip)…"
+          placeholder={t('Cole aqui o código do Path of Building ou o link da build (pobb.in, Maxroll, poe.ninja, Mobalytics) — ou arraste o arquivo baixado do guia (.build/.zip)…',
+            'Paste the Path of Building code or the build link here (pobb.in, Maxroll, poe.ninja, Mobalytics) — or drag the file downloaded from the guide (.build/.zip)…')}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onPaste={pasteReplacing(setInput)}
@@ -2406,19 +2566,22 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
         />
         {detectedInput.kind === 'build-file' && (
           <p className="build-muted build-detected">
-            Reconhecido: conteúdo de arquivo de build (.build) — é só clicar em Importar.
+            {t('Reconhecido: conteúdo de arquivo de build (.build) — é só clicar em Importar.',
+              'Recognized: build file content (.build) — just click Import.')}
           </p>
         )}
         {detectedInput.kind === 'link' && (
           <p className="build-muted build-detected">
-            Reconhecido: link do <b>{detectedInput.label}</b>
+            {t('Reconhecido: link do', 'Recognized: link from')} <b>{localizeExternal(detectedInput.label)}</b>
             {detectedInput.direct
-              ? ' — esse importa direto, é só clicar em Importar.'
-              : ' — esse é link de guia: clique em Importar que eu te mostro onde copiar o código.'}
+              ? t(' — esse importa direto, é só clicar em Importar.',
+                ' — this one imports directly, just click Import.')
+              : t(' — esse é link de guia: clique em Importar que eu te mostro onde copiar o código.',
+                ' — this is a guide link: click Import and I will show you where to copy the code.')}
           </p>
         )}
         {detectedInput.kind === 'unsupported' && (
-          <p className="build-error-text build-detected">{unsupportedLinkMessage()}</p>
+          <p className="build-error-text build-detected">{localizeExternal(unsupportedLinkMessage())}</p>
         )}
         <div className="build-row">
           <button
@@ -2427,7 +2590,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
             disabled={importing || !input.trim()}
             onClick={() => importBuild(input)}
           >
-            {importing ? 'Importando…' : 'Importar'}
+            {importing ? t('Importando…', 'Importing…') : t('Importar', 'Import')}
           </button>
           <button
             type="button"
@@ -2435,7 +2598,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
             disabled={importing}
             onClick={() => generalFileRef.current && generalFileRef.current.click()}
           >
-            Importar arquivo baixado
+            {t('Importar arquivo baixado', 'Import downloaded file')}
           </button>
           <input
             ref={generalFileRef}
@@ -2450,29 +2613,33 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
           />
           {importedBuild && mode === 'manual' && (
             <button type="button" className="build-btn" onClick={() => setMode('import')}>
-              Voltar para a build importada
+              {t('Voltar para a build importada', 'Back to the imported build')}
             </button>
           )}
-          {importError && <span className="build-error-text">{importError}</span>}
+          {importError && <span className="build-error-text">{localizeExternal(importError)}</span>}
         </div>
         {importGuide && (
           <div className="build-banner build-banner-info build-import-guide">
             <div>
-              <b>Link do {importGuide.label} reconhecido.</b>
-              {' '}Página de guia o app não lê sozinho — mas o código que o site
-              oferece importa igual. É rapidinho:
+              <b>{t(`Link do ${importGuide.label} reconhecido.`,
+                `${importGuide.label} link recognized.`)}</b>
+              {' '}{t('Página de guia o app não lê sozinho — mas o código que o site oferece importa igual. É rapidinho:',
+                'The app cannot read a guide page by itself — but the code the site offers imports just the same. It is quick:')}
               <ol>
-                {importGuide.instructions.map((step) => <li key={step}>{step}</li>)}
+                {importGuide.instructions.map((step) => (
+                  <li key={step}>{localizeExternal(step)}</li>
+                ))}
               </ol>
-              Fonte guardada:{' '}
+              {t('Fonte guardada:', 'Saved source:')}{' '}
               <a href={importGuide.url} target="_blank" rel="noreferrer">{importGuide.url}</a>
-              {' '}— quando você colar o código, a build fica atribuída a ela.
+              {' '}{t('— quando você colar o código, a build fica atribuída a ela.',
+                '— when you paste the code, the build will be credited to it.')}
             </div>
           </div>
         )}
         {importedBuild && importedSource && (
           <p className="build-muted build-detected">
-            Build importada de <b>{importedSource.label}</b>
+            {t('Build importada de', 'Build imported from')} <b>{localizeExternal(importedSource.label)}</b>
             {importedSource.url && (
               <>
                 {': '}
@@ -2489,53 +2656,51 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
 
         {!importedActive && (
         <>
-        <h3 className="build-subtitle">Sou iniciante: montar pra mim</h3>
+        <h3 className="build-subtitle">{t('Sou iniciante: montar pra mim', "I'm a beginner: build it for me")}</h3>
         <p className="build-muted">
-          Diga sua classe, ascendência, arma e nível: o app sugere as builds mais comuns
-          dessa combinação (com a fonte de cada uma) e já mostra a árvore preenchida até
-          o seu nível. Você não precisa clicar ponto a ponto — clique num nó só para ver
-          o que ele faz.
+          {t('Diga sua classe, ascendência, arma e nível: o app sugere as builds mais comuns dessa combinação (com a fonte de cada uma) e já mostra a árvore preenchida até o seu nível. Você não precisa clicar ponto a ponto — clique num nó só para ver o que ele faz.',
+            'Tell us your class, ascendancy, weapon and level: the app suggests the most common builds for that combination (with the source of each one) and shows the tree filled up to your level. You do not need to click point by point — click a node just to see what it does.')}
         </p>
         <div className="build-form-grid">
           <label className="build-field">
-            Classe
+            {t('Classe', 'Class')}
             <select
               value={manual.className}
               onChange={(e) => updateManual({ className: e.target.value })}
             >
-              <option value="">Selecione…</option>
+              <option value="">{t('Selecione…', 'Select…')}</option>
               {(CLASSES || []).map((cls) => (
                 <option key={cls.name} value={cls.name}>{tr(cls.name)}</option>
               ))}
             </select>
           </label>
           <label className="build-field">
-            Ascendência
+            {t('Ascendência', 'Ascendancy')}
             <select
               value={manual.ascendancyName}
               disabled={!manualClass}
               onChange={(e) => updateManual({ ascendancyName: e.target.value })}
             >
-              <option value="">Ainda sem ascendência</option>
+              <option value="">{t('Ainda sem ascendência', 'No ascendancy yet')}</option>
               {manualAscendancies.map((asc) => (
                 <option key={asc.id || asc.name} value={asc.name}>{tr(asc.name)}</option>
               ))}
             </select>
           </label>
           <label className="build-field">
-            Arma
+            {t('Arma', 'Weapon')}
             <select
               value={manual.weaponType}
               onChange={(e) => updateManual({ weaponType: e.target.value })}
             >
-              <option value="">Selecione…</option>
+              <option value="">{t('Selecione…', 'Select…')}</option>
               {manualWeapons.map((weapon) => (
                 <option key={weapon.id} value={weapon.id}>{tr(weapon.label)}</option>
               ))}
             </select>
           </label>
           <label className="build-field">
-            Nível
+            {t('Nível', 'Level')}
             <input
               type="number"
               min={1}
@@ -2555,14 +2720,14 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
           <div className="build-suggestions">
             {refs === null && (
               <>
-                <h4>Builds sugeridas para você</h4>
-                <p className="build-muted">Preparando as builds de referência…</p>
+                <h4>{t('Builds sugeridas para você', 'Suggested builds for you')}</h4>
+                <p className="build-muted">{t('Preparando as builds de referência…', 'Preparing the reference builds…')}</p>
               </>
             )}
             {refs !== null && suggestionResult.exact.length > 0 && (
               <>
                 <h4>
-                  Builds para {[tr(manual.className), tr(manual.ascendancyName),
+                  {t('Builds para', 'Builds for')} {[tr(manual.className), tr(manual.ascendancyName),
                     manual.weaponType ? weaponLabel(manual.weaponType) : null]
                     .filter(Boolean).join(' · ')}
                 </h4>
@@ -2573,25 +2738,25 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
             )}
             {refs !== null && suggestionResult.exact.length === 0 && (
               <>
-                <h4>Builds sugeridas para você</h4>
+                <h4>{t('Builds sugeridas para você', 'Suggested builds for you')}</h4>
                 <div className="build-banner build-banner-aviso">
                   <span>
-                  Não encontramos nenhuma build de referência de
-                  {' '}<b>{tr(manual.ascendancyName || manual.className) || 'essa classe'}</b>
-                  {manual.weaponType ? <> com <b>{weaponLabel(manual.weaponType)}</b></> : null}
-                  {' '}nas fontes que acompanhamos. Essa combinação pode não existir
-                  nas referências atuais (ou ainda não entrou no pacote do app) —
-                  não quer dizer que seja impossível no jogo. Você pode importar o
-                  código da sua build acima, ou trocar a arma/ascendência.
+                  {t('Não encontramos nenhuma build de referência de',
+                    'We could not find any reference build for')}
+                  {' '}<b>{tr(manual.ascendancyName || manual.className)
+                    || t('essa classe', 'this class')}</b>
+                  {manual.weaponType
+                    ? <> {t('com', 'with')} <b>{weaponLabel(manual.weaponType)}</b></> : null}
+                  {' '}{t('nas fontes que acompanhamos. Essa combinação pode não existir nas referências atuais (ou ainda não entrou no pacote do app) — não quer dizer que seja impossível no jogo. Você pode importar o código da sua build acima, ou trocar a arma/ascendência.',
+                    'in the sources we track. This combination may not exist in the current references (or has not entered the app package yet) — that does not mean it is impossible in the game. You can import your build code above, or change the weapon/ascendancy.')}
                   </span>
                 </div>
                 {suggestionResult.closest.length > 0 && (
                   <>
-                    <h4>O que há de mais próximo do seu filtro</h4>
+                    <h4>{t('O que há de mais próximo do seu filtro', 'The closest matches to your filter')}</h4>
                     <p className="build-muted">
-                      Nenhuma é exatamente a combinação pedida — cada card diz o que
-                      bate e o que difere. Clicar numa delas ajusta a seleção para a
-                      combinação dela:
+                      {t('Nenhuma é exatamente a combinação pedida — cada card diz o que bate e o que difere. Clicar numa delas ajusta a seleção para a combinação dela:',
+                        'None is exactly the combination you asked for — each card says what matches and what differs. Clicking one adjusts the selection to its combination:')}
                     </p>
                     <div className="build-suggestion-grid">
                       {suggestionResult.closest.map((item) => suggestionCard(item, { showMatchLabel: true }))}
@@ -2600,9 +2765,8 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                 )}
                 {suggestionResult.closest.length === 0 && (
                   <p className="build-muted">
-                    Também não há nada parecido nas referências (nenhuma build com a
-                    mesma classe, ascendência ou arma). Tente outra combinação ou
-                    importe um código do Path of Building acima.
+                    {t('Também não há nada parecido nas referências (nenhuma build com a mesma classe, ascendência ou arma). Tente outra combinação ou importe um código do Path of Building acima.',
+                      'There is nothing similar in the references either (no build with the same class, ascendancy or weapon). Try another combination or import a Path of Building code above.')}
                   </p>
                 )}
               </>
@@ -2612,31 +2776,35 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
 
         {mode === 'manual' && filled && selectedReference && (
           <div className="build-filled">
-            <h4>Build sugerida aplicada: {translateText(selectedReference.title)}</h4>
+            <h4>{t('Build sugerida aplicada:', 'Suggested build applied:')} {translateText(selectedReference.title)}</h4>
             {selectedReference.why && (
-              <p><b>Por que essa build:</b> {translateText(selectedReference.why)}</p>
+              <p><b>{t('Por que essa build:', 'Why this build:')}</b> {translateText(selectedReference.why)}</p>
             )}
             <p className="build-muted">
-              Árvore preenchida até o nível {level}: {filled.allocatedMain.length} pontos
-              principais (nível + pontos de campanha estimados)
+              {t(`Árvore preenchida até o nível ${level}: ${filled.allocatedMain.length} pontos principais (nível + pontos de campanha estimados)`,
+                `Tree filled up to level ${level}: ${filled.allocatedMain.length} main points (level + estimated campaign points)`)}
               {filled.allocatedAscendancy.length
-                ? ` e ${filled.allocatedAscendancy.length} de ascendência`
-                : ' e nenhum de ascendência ainda'}
-              . Os pontos acesos são os seus{filled.nextNotable
-                ? '; o anel laranja-marrom marca seu próximo ponto notável' : ''}.
+                ? t(` e ${filled.allocatedAscendancy.length} de ascendência`,
+                  ` and ${filled.allocatedAscendancy.length} ascendancy points`)
+                : t(' e nenhum de ascendência ainda', ' and no ascendancy points yet')}
+              {t('. Os pontos acesos são os seus', '. The lit points are yours')}
+              {filled.nextNotable
+                ? t('; o anel laranja-marrom marca seu próximo ponto notável',
+                  '; the orange-brown ring marks your next notable point') : ''}.
             </p>
             <SourcesToggle>
               <ul className="build-references">{referenceItem(selectedReference)}</ul>
             </SourcesToggle>
             {filled.phaseSkills.skills.length > 0 && (
               <p>
-                <b>Habilidades da sua fase:</b> {filled.phaseSkills.skills.map((sk) => tr(sk)).join(' · ')}
+                <b>{t('Habilidades da sua fase:', 'Skills for your phase:')}</b> {filled.phaseSkills.skills.map((sk) => tr(sk)).join(' · ')}
                 {filled.phaseSkills.note && (
                   <span className="build-muted"> — {translateText(filled.phaseSkills.note)}</span>
                 )}
                 {filled.phaseSkills.next && (
                   <span className="build-muted">
-                    {' '}A partir do nível ~{filled.phaseSkills.next.fromLevel}:{' '}
+                    {' '}{t(`A partir do nível ~${filled.phaseSkills.next.fromLevel}:`,
+                      `From level ~${filled.phaseSkills.next.fromLevel}:`)}{' '}
                     {(filled.phaseSkills.next.skills || []).map((sk) => tr(sk)).join(' · ')}.
                   </span>
                 )}
@@ -2644,7 +2812,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
             )}
             {(filled.nextNotable || progressStack.length > 0) && (
               <>
-                <h4>Seu próximo passo</h4>
+                <h4>{t('Seu próximo passo', 'Your next step')}</h4>
                 {filled.nextNotable && (
                   <>
                     <p>
@@ -2652,29 +2820,30 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                         type="button"
                         className="build-issue-link build-next-notable-btn"
                         onClick={takeNextNotable}
-                        title="Já peguei esse ponto — marcar e avançar"
+                        title={t('Já peguei esse ponto — marcar e avançar', 'I already took this point — mark it and move on')}
                       >
                         {tr(filled.nextNotable.name)}
                       </button>
                       <span className="build-muted">
                         {filled.nextNotable.pointsUntil <= 1
-                          ? ' — é o próximo ponto notável da sua build.'
-                          : ` — faltam ${filled.nextNotable.pointsUntil} pontos até esse ponto notável.`}
+                          ? t(' — é o próximo ponto notável da sua build.',
+                            ' — it is the next notable point in your build.')
+                          : t(` — faltam ${filled.nextNotable.pointsUntil} pontos até esse ponto notável.`,
+                            ` — ${filled.nextNotable.pointsUntil} points to go until that notable point.`)}
                       </span>
                       {' '}
                       <button
                         type="button"
                         className="build-issue-link"
                         onClick={() => centerNode(filled.nextNotable.nodeId)}
-                        title="Centralizar na árvore"
+                        title={t('Centralizar na árvore', 'Center on the tree')}
                       >
-                        Ver na árvore
+                        {t('Ver na árvore', 'See on the tree')}
                       </button>
                     </p>
                     <p className="build-muted">
-                      Pegou no jogo? Clique no ponto — na árvore, na legenda ou
-                      aqui no nome — para marcar aqui: o app aloca o caminho,
-                      sobe o nível e mostra o próximo.
+                      {t('Pegou no jogo? Clique no ponto — na árvore, na legenda ou aqui no nome — para marcar aqui: o app aloca o caminho, sobe o nível e mostra o próximo.',
+                        'Took it in the game? Click the point — on the tree, in the legend or here on the name — to mark it here: the app allocates the path, raises the level and shows the next one.')}
                     </p>
                   </>
                 )}
@@ -2685,7 +2854,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                       className="build-btn build-btn-small"
                       onClick={undoProgress}
                     >
-                      Desfazer último ponto
+                      {t('Desfazer último ponto', 'Undo last point')}
                     </button>
                   </p>
                 )}
@@ -2695,18 +2864,19 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
         )}
         {guidePanel && (
           <div className="build-filled build-guide-only">
-            <h4>Guia selecionado: {translateText(guidePanel.title)}</h4>
-            <p className="build-missing-note">{translateText(guidePanel.message)}</p>
+            <h4>{t('Guia selecionado:', 'Selected guide:')} {translateText(guidePanel.title)}</h4>
+            <p className="build-missing-note">{localizeExternal(guidePanel.message)}</p>
             {guidePanel.phaseSkills.skills.length > 0 && (
               <p>
-                <b>Habilidades da sua fase (nível {level}):</b>{' '}
+                <b>{t(`Habilidades da sua fase (nível ${level}):`, `Skills for your phase (level ${level}):`)}</b>{' '}
                 {guidePanel.phaseSkills.skills.map((sk) => tr(sk)).join(' · ')}
                 {guidePanel.phaseSkills.note && (
                   <span className="build-muted"> — {translateText(guidePanel.phaseSkills.note)}</span>
                 )}
                 {guidePanel.phaseSkills.next && (
                   <span className="build-muted">
-                    {' '}A partir do nível ~{guidePanel.phaseSkills.next.fromLevel}:{' '}
+                    {' '}{t(`A partir do nível ~${guidePanel.phaseSkills.next.fromLevel}:`,
+                      `From level ~${guidePanel.phaseSkills.next.fromLevel}:`)}{' '}
                     {(guidePanel.phaseSkills.next.skills || []).map((sk) => tr(sk)).join(' · ')}.
                   </span>
                 )}
@@ -2714,13 +2884,13 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
             )}
             {guidePanel.ascendancyOrder.length > 0 && (
               <p>
-                <b>Ordem de ascendência do guia:</b> {guidePanel.ascendancyOrder.map((n) => tr(n)).join(' → ')}
+                <b>{t('Ordem de ascendência do guia:', 'Guide ascendancy order:')}</b> {guidePanel.ascendancyOrder.map((n) => tr(n)).join(' → ')}
               </p>
             )}
             <div className="build-row">
               {guidePanel.url && (
                 <a className="build-btn build-btn-small build-btn-primary" href={guidePanel.url} target="_blank" rel="noreferrer">
-                  Abrir o guia
+                  {t('Abrir o guia', 'Open the guide')}
                 </a>
               )}
               <button
@@ -2730,32 +2900,42 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                 disabled={importing}
                 onClick={startGuideImport}
               >
-                {importing ? 'Importando…' : 'Importar a build'}
+                {importing ? t('Importando…', 'Importing…') : t('Importar a build', 'Import the build')}
               </button>
             </div>
             <p className="build-muted">
-              <b>Abrir o guia</b> leva ao guia original, para montar os pontos por lá.
-              {' '}<b>Importar a build</b>{' '}
+              <b>{t('Abrir o guia', 'Open the guide')}</b>{' '}
+              {t('leva ao guia original, para montar os pontos por lá.',
+                'takes you to the original guide, to set up the points over there.')}
+              {' '}<b>{t('Importar a build', 'Import the build')}</b>{' '}
               {guidePanel.pobUrl
-                ? 'busca a build no link público do guia e já importa aqui, sem você copiar nada — a árvore, as habilidades e os equipamentos preenchem no app.'
-                : 'é para trazer a build para cá: se o guia tiver código para copiar, você cola aqui uma vez; se só tiver “Export Planner”, baixa o arquivo lá e importa ele aqui. A árvore, as habilidades e os equipamentos preenchem no app.'}
+                ? t('busca a build no link público do guia e já importa aqui, sem você copiar nada — a árvore, as habilidades e os equipamentos preenchem no app.',
+                  'fetches the build from the guide public link and imports it here right away, with nothing for you to copy — the tree, skills and equipment fill in inside the app.')
+                : t('é para trazer a build para cá: se o guia tiver código para copiar, você cola aqui uma vez; se só tiver “Export Planner”, baixa o arquivo lá e importa ele aqui. A árvore, as habilidades e os equipamentos preenchem no app.',
+                  'is for bringing the build over here: if the guide has a code to copy, you paste it here once; if it only has “Export Planner”, download the file there and import it here. The tree, skills and equipment fill in inside the app.')}
             </p>
-            {guideImportError && <p className="build-error-text">{guideImportError}</p>}
+            {guideImportError && <p className="build-error-text">{localizeExternal(guideImportError)}</p>}
             {guideImportOpen && !guidePanel.pobUrl && (
               <div className="build-guide-import-step">
                 <p className="build-muted">
                   {guidePanel.url && guidePanel.url.includes('mobalytics')
-                    ? 'No guia, procure a caixa “Build Planner Export”: se tiver “Copy Code”, copie o código da build; se só tiver “Export Planner” / “Download Build File”, baixe o arquivo da build (vem .build ou .zip).'
-                    : 'No guia, procure o código da build (Path of Building), um link pobb.in, Maxroll ou poe.ninja dela, ou o arquivo para baixar (“Export Planner”) — copie ou baixe.'}
-                  {' '}Código copiado, cole aqui embaixo: <b>colar já importa</b>.
-                  Arquivo baixado, use o botão <b>Importar arquivo baixado</b> ou
-                  arraste o arquivo para este campo.
+                    ? t('No guia, procure a caixa “Build Planner Export”: se tiver “Copy Code”, copie o código da build; se só tiver “Export Planner” / “Download Build File”, baixe o arquivo da build (vem .build ou .zip).',
+                      'In the guide, look for the “Build Planner Export” box: if it has “Copy Code”, copy the build code; if it only has “Export Planner” / “Download Build File”, download the build file (it comes as .build or .zip).')
+                    : t('No guia, procure o código da build (Path of Building), um link pobb.in, Maxroll ou poe.ninja dela, ou o arquivo para baixar (“Export Planner”) — copie ou baixe.',
+                      'In the guide, look for the build code (Path of Building), a pobb.in, Maxroll or poe.ninja link for it, or the file to download (“Export Planner”) — copy or download it.')}
+                  {' '}{t('Código copiado, cole aqui embaixo:', 'Code copied, paste it below:')}{' '}
+                  <b>{t('colar já importa', 'pasting imports it right away')}</b>.
+                  {' '}{t('Arquivo baixado, use o botão', 'File downloaded, use the')}{' '}
+                  <b>{t('Importar arquivo baixado', 'Import downloaded file')}</b>{' '}
+                  {t('ou arraste o arquivo para este campo.',
+                    'button or drag the file into this field.')}
                 </p>
                 <textarea
                   className="build-textarea"
                   rows={3}
                   autoFocus
-                  placeholder="Cole aqui o código ou link copiado do guia — ou arraste o arquivo baixado (.build/.zip)…"
+                  placeholder={t('Cole aqui o código ou link copiado do guia — ou arraste o arquivo baixado (.build/.zip)…',
+                    'Paste the code or link copied from the guide here — or drag the downloaded file (.build/.zip)…')}
                   value={guideImportText}
                   onChange={(e) => setGuideImportText(e.target.value)}
                   onPaste={handleGuidePaste}
@@ -2772,7 +2952,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                     disabled={importing || !guideImportText.trim()}
                     onClick={() => submitGuideImport(guideImportText)}
                   >
-                    {importing ? 'Importando…' : 'Importar o que colei'}
+                    {importing ? t('Importando…', 'Importing…') : t('Importar o que colei', 'Import what I pasted')}
                   </button>
                   <button
                     type="button"
@@ -2780,7 +2960,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                     disabled={importing}
                     onClick={() => guideFileRef.current && guideFileRef.current.click()}
                   >
-                    Importar arquivo baixado
+                    {t('Importar arquivo baixado', 'Import downloaded file')}
                   </button>
                   <input
                     ref={guideFileRef}
@@ -2803,7 +2983,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                     className="build-btn build-btn-small"
                     onClick={() => { setGuideImportOpen(false); setGuideImportText(''); setGuideImportError(null); }}
                   >
-                    Cancelar
+                    {t('Cancelar', 'Cancel')}
                   </button>
                 </div>
               </div>
@@ -2818,20 +2998,22 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
         <section className="build-card">
           <div className="build-summary-head">
             <h3>
-              {mode === 'import' ? 'Build importada: ' : ''}
+              {mode === 'import' ? t('Build importada: ', 'Imported build: ') : ''}
               {tr(build.className) || 'Build'}
               {build.ascendancyName ? ` · ${tr(build.ascendancyName)}` : ''}
-              {build.weaponType ? ` · ${weaponLabel(build.weaponType)}` : ' · arma não identificada no código'}
-              {` · nível ${level}`}
+              {build.weaponType ? ` · ${weaponLabel(build.weaponType)}`
+                : t(' · arma não identificada no código', ' · weapon not identified in the code')}
+              {t(` · nível ${level}`, ` · level ${level}`)}
               {!importedActive && bandLabel(result?.band, level) ? ` (${bandLabel(result?.band, level)})` : ''}
               {mode === 'import' && importedSource
-                ? <span className="build-muted">{` — fonte: ${importedSource.label}`}</span>
+                ? <span className="build-muted">{t(` — fonte: ${localizeExternal(importedSource.label)}`,
+                  ` — source: ${localizeExternal(importedSource.label)}`)}</span>
                 : null}
             </h3>
             <div className="build-row">
               {build.specs.length > 1 && (
                 <label className="build-field build-field-inline">
-                  Etapa
+                  {t('Etapa', 'Stage')}
                   <select
                     value={effectiveSpecIndex}
                     onChange={(e) => {
@@ -2841,20 +3023,20 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                     }}
                   >
                     {build.specs.map((s, i) => (
-                      <option key={i} value={i}>{s.title ? translateText(s.title) : `Etapa ${i + 1}`}</option>
+                      <option key={i} value={i}>{s.title ? translateText(s.title) : t(`Etapa ${i + 1}`, `Stage ${i + 1}`)}</option>
                     ))}
                   </select>
                 </label>
               )}
               {mode === 'import' && (
                 <label className="build-field build-field-inline">
-                  Arma
+                  {t('Arma', 'Weapon')}
                   <select
                     value={weaponOverride}
                     onChange={(e) => setWeaponOverride(e.target.value)}
                   >
                     <option value="">
-                      {`Detectada: ${weaponLabel(baseBuild.weaponType)}`}
+                      {t(`Detectada: ${weaponLabel(baseBuild.weaponType)}`, `Detected: ${weaponLabel(baseBuild.weaponType)}`)}
                     </option>
                     {(WEAPON_TYPES || []).map((weapon) => (
                       <option key={weapon.id} value={weapon.id}>{tr(weapon.label)}</option>
@@ -2863,7 +3045,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                 </label>
               )}
               <label className="build-field build-field-inline">
-                Nível
+                {t('Nível', 'Level')}
                 <input
                   type="number"
                   min={1}
@@ -2878,14 +3060,13 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
           {gearNote && <p className="build-missing-note">{gearNote}</p>}
           {importedActive && (importedBuild.unresolvedPassives || []).length > 0 && (
             <p className="build-missing-note">
-              {importedBuild.unresolvedPassives.length} ponto(s) do arquivo não
-              foram reconhecidos na árvore atual (o guia pode ser de outra
-              versão do jogo) e ficaram de fora — o resto da build entrou normal.
+              {t(`${importedBuild.unresolvedPassives.length} ponto(s) do arquivo não foram reconhecidos na árvore atual (o guia pode ser de outra versão do jogo) e ficaram de fora — o resto da build entrou normal.`,
+                `${importedBuild.unresolvedPassives.length} point(s) from the file were not recognized in the current tree (the guide may be from another game version) and were left out — the rest of the build came in fine.`)}
             </p>
           )}
           {importedActive && progression && (nextNotable || importedUndo.length > 0) && (
             <>
-              <h4>Seu próximo passo</h4>
+              <h4>{t('Seu próximo passo', 'Your next step')}</h4>
               {nextNotable && (
                 <>
                   <p>
@@ -2893,30 +3074,30 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                       type="button"
                       className="build-issue-link build-next-notable-btn"
                       onClick={takeNextNotable}
-                      title="Já peguei esse ponto — marcar e avançar"
+                      title={t('Já peguei esse ponto — marcar e avançar', 'I already took this point — mark it and move on')}
                     >
                       {tr(nextNotable.name)}
                     </button>
                     <span className="build-muted">
                       {nextNotable.pointsUntil <= 1
-                        ? ' — é o próximo ponto notável da sua build.'
-                        : ` — faltam ${nextNotable.pointsUntil} pontos até esse ponto notável.`}
+                        ? t(' — é o próximo ponto notável da sua build.',
+                          ' — it is the next notable point in your build.')
+                        : t(` — faltam ${nextNotable.pointsUntil} pontos até esse ponto notável.`,
+                          ` — ${nextNotable.pointsUntil} points to go until that notable point.`)}
                     </span>
                     {' '}
                     <button
                       type="button"
                       className="build-issue-link"
                       onClick={() => centerNode(nextNotable.nodeId)}
-                      title="Centralizar na árvore"
+                      title={t('Centralizar na árvore', 'Center on the tree')}
                     >
-                      Ver na árvore
+                      {t('Ver na árvore', 'See on the tree')}
                     </button>
                   </p>
                   <p className="build-muted">
-                    Pegou no jogo? Clique no ponto — na árvore, na legenda ou
-                    aqui no nome — para marcar aqui: o app avança pela
-                    progressão do guia e mostra o próximo. A barrinha embaixo
-                    da árvore vai e volta pelos pontos quando você quiser.
+                    {t('Pegou no jogo? Clique no ponto — na árvore, na legenda ou aqui no nome — para marcar aqui: o app avança pela progressão do guia e mostra o próximo. A barrinha embaixo da árvore vai e volta pelos pontos quando você quiser.',
+                      'Took it in the game? Click the point — on the tree, in the legend or here on the name — to mark it here: the app moves through the guide progression and shows the next one. The little bar under the tree goes back and forth through the points whenever you want.')}
                   </p>
                 </>
               )}
@@ -2927,57 +3108,60 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                     className="build-btn build-btn-small"
                     onClick={undoImportedProgress}
                   >
-                    Desfazer último ponto
+                    {t('Desfazer último ponto', 'Undo last point')}
                   </button>
                 </p>
               )}
             </>
           )}
-          {!importedActive && refs === null && <p className="build-muted">Preparando as builds de referência…</p>}
-          {!importedActive && !guideOnlySelected && result && result.error && <div className="build-banner build-banner-erro">{result.error}</div>}
+          {!importedActive && refs === null && <p className="build-muted">{t('Preparando as builds de referência…', 'Preparing the reference builds…')}</p>}
+          {!importedActive && !guideOnlySelected && result && result.error && <div className="build-banner build-banner-erro">{localizeExternal(result.error)}</div>}
           {!guideOnlySelected && result && !result.error && (
             <>
               <div className="build-points-grid">
                 <div className="build-point-card">
-                  <span className="build-point-label">Pontos principais</span>
+                  <span className="build-point-label">{t('Pontos principais', 'Main points')}</span>
                   <span className="build-point-value">
                     {points.main ?? allocatedMain.size}
                     {!importedActive && expectedRange(points, level)
                       ? ` / ~${expectedRange(points, level).totalMin}–${expectedRange(points, level).totalMax}` : ''}
                   </span>
-                  <span className="build-muted">{importedActive ? 'pontos principais alocados' : 'usados / esperado no nível (com campanha)'}</span>
+                  <span className="build-muted">{importedActive
+                    ? t('pontos principais alocados', 'main points allocated')
+                    : t('usados / esperado no nível (com campanha)', 'used / expected at this level (with campaign)')}</span>
                 </div>
                 <div className="build-point-card">
-                  <span className="build-point-label">Conjunto de Armas 1</span>
+                  <span className="build-point-label">{t('Conjunto de Armas 1', 'Weapon Set 1')}</span>
                   <span className="build-point-value">
                     {points.weaponSet1 ?? weapon1Set.size} / 24
                   </span>
-                  <span className="build-muted">pontos do conjunto 1</span>
+                  <span className="build-muted">{t('pontos do conjunto 1', 'weapon set 1 points')}</span>
                 </div>
                 <div className="build-point-card">
-                  <span className="build-point-label">Conjunto de Armas 2</span>
+                  <span className="build-point-label">{t('Conjunto de Armas 2', 'Weapon Set 2')}</span>
                   <span className="build-point-value">
                     {points.weaponSet2 ?? weapon2Set.size} / 24
                   </span>
-                  <span className="build-muted">pontos do conjunto 2</span>
+                  <span className="build-muted">{t('pontos do conjunto 2', 'weapon set 2 points')}</span>
                 </div>
                 <div className="build-point-card">
-                  <span className="build-point-label">Ascendência</span>
+                  <span className="build-point-label">{t('Ascendência', 'Ascendancy')}</span>
                   <span className="build-point-value">
                     {points.ascendancy ?? allocatedAsc.size} / 8
                   </span>
-                  <span className="build-muted">pontos de ascendência</span>
+                  <span className="build-muted">{t('pontos de ascendência', 'ascendancy points')}</span>
                 </div>
                 {!importedActive && (
                 <div className="build-point-card">
-                  <span className="build-point-label">Similaridade</span>
+                  <span className="build-point-label">{t('Similaridade', 'Similarity')}</span>
                   <span className="build-point-value">
                     {result.similarity ? fmtPercent(result.similarity.percent) : '—'}
                   </span>
                   <span className="build-muted">
                     {similarityReference
-                      ? `com “${translateText(similarityReference.title)}”`
-                      : 'com a referência mais parecida'}
+                      ? t(`com “${translateText(similarityReference.title)}”`,
+                        `with “${translateText(similarityReference.title)}”`)
+                      : t('com a referência mais parecida', 'with the closest reference')}
                   </span>
                 </div>
                 )}
@@ -2987,7 +3171,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                 <div className="build-issues">
                   {issueGroups.map((group) => (
                     <div key={group.severity} className={`build-issue-group build-issue-${group.severity}`}>
-                      <h4>{severityLabel[group.severity]}s ({group.items.length})</h4>
+                      <h4>{severityLabel[group.severity]} ({group.items.length})</h4>
                       <ul>
                         {group.items.map((issue, i) => (
                           <li key={`${issue.code || group.severity}-${i}`}>
@@ -2996,7 +3180,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                                 type="button"
                                 className="build-issue-link"
                                 onClick={() => centerNode(issue.nodeId)}
-                                title="Centralizar na árvore"
+                                title={t('Centralizar na árvore', 'Center on the tree')}
                               >
                                 {translateText(issue.message)}
                               </button>
@@ -3009,7 +3193,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                 </div>
               )}
               {!importedActive && issueGroups.length === 0 && (
-                <p className="build-ok">Nenhum problema encontrado nessa etapa para o seu nível.</p>
+                <p className="build-ok">{t('Nenhum problema encontrado nessa etapa para o seu nível.', 'No problems found in this stage for your level.')}</p>
               )}
             </>
           )}
@@ -3023,15 +3207,15 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
           ref={canvasSectionRef}
           role={treeFullscreen ? 'dialog' : undefined}
           aria-modal={treeFullscreen ? 'true' : undefined}
-          aria-label={treeFullscreen ? 'Árvore de passivas em tela cheia' : undefined}
+          aria-label={treeFullscreen ? t('Árvore de passivas em tela cheia', 'Passive tree in full screen') : undefined}
         >
           <div className="build-canvas-head">
-            <h3>Árvore de passivas</h3>
+            <h3>{t('Árvore de passivas', 'Passive tree')}</h3>
             <div className="build-canvas-actions">
             <div className="build-search">
               <input
                 type="text"
-                placeholder="Buscar nó pelo nome…"
+                placeholder={t('Buscar nó pelo nome…', 'Search node by name…')}
                 value={search}
                 role="combobox"
                 aria-expanded={searchResults.length > 0}
@@ -3075,9 +3259,11 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
           </div>
           <p className="build-muted">
             {importedActive
-              ? 'Arraste para mover, roda do mouse para zoom. A barrinha embaixo do mapa vai e volta pela progressão da build; clicar no próximo ponto notável (anel laranja-marrom) marca ele como pego.'
-              : 'Arraste para mover, roda do mouse para zoom. Clicar num nó mostra os detalhes — e clicar no próximo ponto notável (anel laranja-marrom) marca ele como pego.'}
-            {treeFullscreen ? ' Aperte Esc para voltar.' : ''}
+              ? t('Arraste para mover, roda do mouse para zoom. A barrinha embaixo do mapa vai e volta pela progressão da build; clicar no próximo ponto notável (anel laranja-marrom) marca ele como pego.',
+                'Drag to move, mouse wheel to zoom. The little bar under the map goes back and forth through the build progression; clicking the next notable point (orange-brown ring) marks it as taken.')
+              : t('Arraste para mover, roda do mouse para zoom. Clicar num nó mostra os detalhes — e clicar no próximo ponto notável (anel laranja-marrom) marca ele como pego.',
+                'Drag to move, mouse wheel to zoom. Clicking a node shows its details — and clicking the next notable point (orange-brown ring) marks it as taken.')}
+            {treeFullscreen ? t(' Aperte Esc para voltar.', ' Press Esc to go back.') : ''}
           </p>
           <TreeLegend
             allocated={allocatedAll.size > 0}
@@ -3105,7 +3291,7 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
               buildKey={buildKey}
               interactive
               heightClass="build-canvas-main"
-              ariaLabel="Árvore de passivas do Path of Exile 2 com a ascendência no centro"
+              ariaLabel={t('Árvore de passivas do Path of Exile 2 com a ascendência no centro', 'Path of Exile 2 passive tree with the ascendancy in the center')}
               onSelect={selectNode}
               treeFullscreen={treeFullscreen}
               onToggleFullscreen={treeFullscreen ? closeTreeFullscreen : openTreeFullscreen}
@@ -3129,18 +3315,19 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
 
       {!importedActive && hasTreeContent && build && result && !result.error && (
         <section className="build-card">
-          <SourcesToggle label={`Builds de referência usadas${result.referenceCount != null ? ` (${result.referenceCount})` : ''}`}>
+          <SourcesToggle label={t(`Builds de referência usadas${result.referenceCount != null ? ` (${result.referenceCount})` : ''}`,
+            `Reference builds used${result.referenceCount != null ? ` (${result.referenceCount})` : ''}`)}>
           {!build.ascendancyName && usedReferences.length > 0 && (
             <p className="build-muted">
-              Sem ascendência definida, as referências de todas as ascendências da faixa
-              entram na conta. Escolha a ascendência para filtrar.
+              {t('Sem ascendência definida, as referências de todas as ascendências da faixa entram na conta. Escolha a ascendência para filtrar.',
+                'With no ascendancy set, references from every ascendancy in the range count. Choose the ascendancy to filter.')}
             </p>
           )}
           {selectedReference
             && ![...usedReferences, ...futureReferences, ...otherReferences]
               .some((r) => String(r.id) === String(selectedReference.id)) && (
             <>
-              <h4 className="build-subtitle">Build selecionada</h4>
+              <h4 className="build-subtitle">{t('Build selecionada', 'Selected build')}</h4>
               <ul className="build-references">{referenceItem(selectedReference)}</ul>
             </>
           )}
@@ -3150,14 +3337,16 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
             </ul>
           ) : (
             <p className="build-muted">
-              Nenhuma build de referência da faixa atual para essa ascendência por enquanto.
+              {t('Nenhuma build de referência da faixa atual para essa ascendência por enquanto.',
+                'No reference build in the current range for this ascendancy yet.')}
             </p>
           )}
           {futureReferences.length > 0 && (
             <>
-              <h4 className="build-subtitle">Referências de faixas futuras</h4>
+              <h4 className="build-subtitle">{t('Referências de faixas futuras', 'References from future ranges')}</h4>
               <p className="build-muted">
-                Referências de faixas acima do seu nível atual.
+                {t('Referências de faixas acima do seu nível atual.',
+                  'References from ranges above your current level.')}
               </p>
               <ul className="build-references">
                 {futureReferences.map(referenceItem)}
@@ -3166,16 +3355,19 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
           )}
           {otherReferences.length > 0 && (
             <>
-              <h4 className="build-subtitle">Outras referências da ascendência</h4>
+              <h4 className="build-subtitle">{t('Outras referências da ascendência', 'Other references for the ascendancy')}</h4>
               <ul className="build-references">
                 {otherReferences.map(referenceItem)}
               </ul>
             </>
           )}
-                    <p className="build-muted">{TRANSLATION_NOTE}</p>
+                    <p className="build-muted">
+                    {t(TRANSLATION_NOTE,
+                      'In English, game names are shown in their original form. Switch to Português for the Brazilian-client names (official GGG notes and PoE2DB in Portuguese). Search accepts names in Portuguese and English.')}
+                  </p>
           <ul className="build-references">
             {TRANSLATION_SOURCES.map((source) => (
-              <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.label}</a></li>
+              <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{localizeExternal(source.label)}</a></li>
             ))}
           </ul>
 </SourcesToggle>
@@ -3184,11 +3376,12 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
 
       {build && hasTreeContent && (
         <section className="build-card">
-          <h3>Comparar com outra build</h3>
+          <h3>{t('Comparar com outra build', 'Compare with another build')}</h3>
           <textarea
             className="build-textarea"
             rows={3}
-            placeholder="Cole o código ou link (pobb.in, Maxroll, poe.ninja) da outra build para ver o que muda na árvore…"
+            placeholder={t('Cole o código ou link (pobb.in, Maxroll, poe.ninja) da outra build para ver o que muda na árvore…',
+            'Paste the code or link (pobb.in, Maxroll, poe.ninja) of the other build to see what changes in the tree…')}
             value={compareInput}
             onChange={(e) => setCompareInput(e.target.value)}
             onPaste={pasteReplacing(setCompareInput)}
@@ -3200,27 +3393,27 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
               disabled={comparing || !compareInput.trim()}
               onClick={runCompare}
             >
-              {comparing ? 'Comparando…' : 'Comparar'}
+              {comparing ? t('Comparando…', 'Comparing…') : t('Comparar', 'Compare')}
             </button>
             {compareBuild && compareBuild.specs.length > 1 && (
               <label className="build-field build-field-inline">
-                Etapa da outra
+                {t('Etapa da outra', 'Other build stage')}
                 <select
                   value={Math.min(compareSpecIndex, compareBuild.specs.length - 1)}
                   onChange={(e) => setCompareSpecIndex(Number(e.target.value))}
                 >
                   {compareBuild.specs.map((s, i) => (
-                    <option key={i} value={i}>{s.title || `Etapa ${i + 1}`}</option>
+                    <option key={i} value={i}>{s.title ? translateText(s.title) : t(`Etapa ${i + 1}`, `Stage ${i + 1}`)}</option>
                   ))}
                 </select>
               </label>
             )}
-            {compareError && <span className="build-error-text">{compareError}</span>}
+            {compareError && <span className="build-error-text">{localizeExternal(compareError)}</span>}
           </div>
           {compareBuild && compareResult && !compareResult.error && (
             <>
               <p>
-                Similaridade entre as árvores:{' '}
+                {t('Similaridade entre as árvores:', 'Similarity between the trees:')}{' '}
                 <b>
                   {fmtPercent(
                     compareResult.similarity && typeof compareResult.similarity === 'object'
@@ -3229,24 +3422,26 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
                   )}
                 </b>
                 {compareBuild.className
-                  ? <span className="build-muted">{` · outra build: ${compareBuild.className}${compareBuild.ascendancyName ? ` / ${compareBuild.ascendancyName}` : ''}`}</span>
+                  ? <span className="build-muted">{t(` · outra build: ${tr(compareBuild.className)}${compareBuild.ascendancyName ? ` / ${tr(compareBuild.ascendancyName)}` : ''}`,
+                      ` · other build: ${tr(compareBuild.className)}${compareBuild.ascendancyName ? ` / ${tr(compareBuild.ascendancyName)}` : ''}`)}</span>
                   : null}
               </p>
               <p className="build-muted">
                 {typeof compareResult.common === 'number'
-                  ? `${compareResult.common} nós em comum entre as duas árvores.`
+                  ? t(`${compareResult.common} nós em comum entre as duas árvores.`,
+                    `${compareResult.common} nodes in common between the two trees.`)
                   : ''}
               </p>
               <div className="build-diff-grid">
-                {diffList('Só na sua build', compareResult.onlyA)}
-                {diffList('Só na outra build', compareResult.onlyB)}
+                {diffList(t('Só na sua build', 'Only in your build'), compareResult.onlyA)}
+                {diffList(t('Só na outra build', 'Only in the other build'), compareResult.onlyB)}
                 {Array.isArray(compareResult.common)
-                  ? diffList('Em comum', compareResult.common) : null}
+                  ? diffList(t('Em comum', 'In common'), compareResult.common) : null}
               </div>
             </>
           )}
           {compareResult && compareResult.error && (
-            <div className="build-banner build-banner-erro">{compareResult.error}</div>
+            <div className="build-banner build-banner-erro">{localizeExternal(compareResult.error)}</div>
           )}
         </section>
       )}
@@ -3256,10 +3451,14 @@ export default function BuildValidatorTab({ pendingDownload = null, onConsumePen
 
       <SourcesToggle>
       <footer className="build-attribution">
-        Dados e imagem da classe/ascendência: Grinding Gear Games (poe2-skilltree-export), baixados em tempo de uso. App de fã, não afiliado à GGG.
-        {referencias.patch ? ` Builds de referência do patch ${referencias.patch}.` : ''}
+        {t('Dados e imagem da classe/ascendência: Grinding Gear Games (poe2-skilltree-export), baixados em tempo de uso. App de fã, não afiliado à GGG.',
+          'Class/ascendancy data and image: Grinding Gear Games (poe2-skilltree-export), downloaded at runtime. Fan app, not affiliated with GGG.')}
+        {referencias.patch
+          ? t(` Builds de referência do patch ${referencias.patch}.`,
+            ` Reference builds from patch ${referencias.patch}.`) : ''}
         {treeMeta && treeMeta.fetchedAt
-          ? ` Árvore ${treeMeta.fromCache ? 'em cache' : 'baixada'} de ${new Date(treeMeta.fetchedAt).toLocaleString('pt-BR')}.`
+          ? t(` Árvore ${treeMeta.fromCache ? 'em cache' : 'baixada'} de ${new Date(treeMeta.fetchedAt).toLocaleString('pt-BR')}.`,
+            ` Tree ${treeMeta.fromCache ? 'from cache' : 'downloaded'} on ${new Date(treeMeta.fetchedAt).toLocaleString('en-US')}.`)
           : ''}
       </footer>
       </SourcesToggle>

@@ -4,7 +4,7 @@
 // A imagem da leitura nunca entra aqui: so quantidades e diagnostico em
 // texto (estado do slot e confianca dos digitos).
 
-import { matchesTranslated } from './i18n.mjs';
+import { matchesTranslated, t } from './i18n.mjs';
 
 export function normalizeCounts(counts) {
   const out = {};
@@ -57,10 +57,22 @@ export function entriesFromDiff(previous, current, timestamp, makeId) {
 // decide e o usuario, na tabela de revisao.
 export const MIN_MATCHED_AUTO = 3;
 
+// Getters: o rotulo e lido na exibicao, entao trocar o idioma com a
+// leitura pendente na tela traduz na hora (o estado guarda so o codigo
+// do motivo: 'ilegivel' | 'fallback' | 'poucos-slots').
 export const REVIEW_REASON_LABELS = {
-  ilegivel: 'slot(s) ilegível(is) — confira os destacados em azul',
-  fallback: 'painel do baú não foi localizado automaticamente',
-  'poucos-slots': 'poucos números lidos (baú aberto na aba Currency?)',
+  get ilegivel() {
+    return t('slot(s) ilegível(is) — confira os destacados em azul',
+      'unreadable slot(s) — check the ones highlighted in blue');
+  },
+  get fallback() {
+    return t('painel do baú não foi localizado automaticamente',
+      'the stash panel was not located automatically');
+  },
+  get 'poucos-slots'() {
+    return t('poucos números lidos (baú aberto na aba Currency?)',
+      'few numbers read (is the stash open on the Currency tab?)');
+  },
 };
 
 // Avalia uma leitura: quantos slots com numero, quais ilegiveis de
@@ -81,9 +93,13 @@ export function assessReading(reading) {
 // Resumo curto da variacao para a mensagem de sucesso, ex.:
 // "+12 Exalted Orb, -3 Chaos Orb". Sem mudanca: "sem variação".
 export function formatDiffSummary(diff, limit = 4) {
-  if (!diff || !diff.length) return 'sem variação';
+  if (!diff || !diff.length) return t('sem variação', 'no change');
   const parts = diff.slice(0, limit).map((d) => (d.delta > 0 ? '+' : '') + d.delta + ' ' + d.type);
-  if (diff.length > limit) parts.push('e mais ' + (diff.length - limit) + ' moeda(s)');
+  if (diff.length > limit) {
+    const rest = diff.length - limit;
+    parts.push(t('e mais ' + rest + ' moeda(s)',
+      'and ' + rest + (rest === 1 ? ' more currency' : ' more currencies')));
+  }
   return parts.join(', ');
 }
 

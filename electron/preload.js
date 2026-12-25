@@ -1,13 +1,33 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Idioma da interface para o processo principal: a escolha mora no
+// localStorage da tela (chave central_idioma, src/i18n.mjs) e o
+// Electron nao le localStorage direto. O preload (que roda junto da
+// pagina) avisa o main na abertura e a cada troca, para overlay do
+// Alt+E/F8 e mensagens de erro do processo principal sairem no idioma
+// ativo. Sem aviso (ou qualquer falha), o main assume portugues.
+(function reportLanguage() {
+  let last = null;
+  const send = () => {
+    try {
+      const lang = window.localStorage.getItem('central_idioma') === 'en' ? 'en' : 'pt';
+      if (lang !== last) {
+        last = lang;
+        ipcRenderer.send('i18n:set-language', lang);
+      }
+    } catch (e) { /* sem storage: portugues, o padrao do main */ }
+  };
+  send();
+  try { window.addEventListener('central-idioma-mudou', send); } catch (e) { /* polling cobre */ }
+  // Rede de seguranca: confere de tempos em tempos (troca feita por
+  // qualquer caminho, inclusive antes do listener existir).
+  setInterval(send, 500);
+})();
+
+
 contextBridge.exposeInMainWorld('electronAPI', {
   readCurrencies: () => ipcRenderer.invoke('currency:read'),
   writeCurrencies: (data) => ipcRenderer.invoke('currency:write', data),
-  onAddCurrency: (callback) => {
-    const listener = (_, arg) => callback(arg);
-    ipcRenderer.on('hotkey:add-currency', listener);
-    return () => ipcRenderer.removeListener('hotkey:add-currency', listener);
-  },
   getBuildTree: () => ipcRenderer.invoke('builds:get-tree'),
   fetchPobbCode: (url) => ipcRenderer.invoke('builds:fetch-pobb', url),
   fetchBuildLink: (url) => ipcRenderer.invoke('builds:fetch-build-link', url),

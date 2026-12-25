@@ -76,13 +76,6 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   mainWindow = createWindow();
 
-  // Atalho global para registrar item. Alt+E fica com o verificador de preco (preco.js).
-  globalShortcut.register('Alt+Shift+E', () => {
-    if (mainWindow) {
-      mainWindow.webContents.send('hotkey:add-currency');
-    }
-  });
-
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
   });
@@ -90,6 +83,15 @@ app.whenReady().then(() => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+});
+
+// Idioma ativo da interface, avisado pelo preload a partir do
+// localStorage da tela (ver preload.js). Os modulos do processo
+// principal (preco, stash, builds) leem daqui para gerar overlay e
+// mensagens no idioma escolhido; padrao portugues.
+global.__centralLanguage = 'pt';
+ipcMain.on('i18n:set-language', (event, lang) => {
+  global.__centralLanguage = lang === 'en' ? 'en' : 'pt';
 });
 
 ipcMain.handle('currency:read', () => readData());

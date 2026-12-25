@@ -19,6 +19,7 @@
 // fornecem ascendancyOrder/notes.
 
 import { parseItemText, sumResistanceLines } from './gearLogic.mjs';
+import { t } from './i18n.mjs';
 
 // ---------------------------------------------------------------------------
 // Constantes
@@ -96,12 +97,12 @@ export const WEAPON_TYPES = [
 ];
 
 export const LEVEL_BANDS = [
-  { id: '1-20', min: 1, max: 20, label: 'Níveis 1–20' },
-  { id: '21-40', min: 21, max: 40, label: 'Níveis 21–40' },
-  { id: '41-60', min: 41, max: 60, label: 'Níveis 41–60' },
-  { id: '61-75', min: 61, max: 75, label: 'Níveis 61–75' },
-  { id: '76-90', min: 76, max: 90, label: 'Níveis 76–90' },
-  { id: '91-100', min: 91, max: 100, label: 'Níveis 91–100' },
+  { id: '1-20', min: 1, max: 20, get label() { return t('Níveis 1–20', 'Levels 1–20'); } },
+  { id: '21-40', min: 21, max: 40, get label() { return t('Níveis 21–40', 'Levels 21–40'); } },
+  { id: '41-60', min: 41, max: 60, get label() { return t('Níveis 41–60', 'Levels 41–60'); } },
+  { id: '61-75', min: 61, max: 75, get label() { return t('Níveis 61–75', 'Levels 61–75'); } },
+  { id: '76-90', min: 76, max: 90, get label() { return t('Níveis 76–90', 'Levels 76–90'); } },
+  { id: '91-100', min: 91, max: 100, get label() { return t('Níveis 91–100', 'Levels 91–100'); } },
 ];
 
 export function bandForLevel(level) {
@@ -184,15 +185,15 @@ const SKILL_WEAPONS = {
 
 export async function decodePobCode(code) {
   if (typeof code !== 'string' || !code.trim()) {
-    throw new Error('Cole um código do Path of Building para importar a build.');
+    throw new Error(t('Cole um código do Path of Building para importar a build.', 'Paste a Path of Building code to import the build.'));
   }
   const clean = code.replace(/\s+/g, '');
   if (clean.startsWith('<')) return parsePobXml(code); // XML cru também aceito
   if (/^https?:\/\//i.test(clean)) {
-    throw new Error('Isso parece um link, não um código. Abra o link, copie o código do Path of Building e cole aqui.');
+    throw new Error(t('Isso parece um link, não um código. Abra o link, copie o código do Path of Building e cole aqui.', 'That looks like a link, not a code. Open the link, copy the Path of Building code and paste it here.'));
   }
   if (!/^[A-Za-z0-9\-_+/=]+$/.test(clean)) {
-    throw new Error('Código inválido: ele contém caracteres que não fazem parte de um código do Path of Building.');
+    throw new Error(t('Código inválido: ele contém caracteres que não fazem parte de um código do Path of Building.', 'Invalid code: it contains characters that are not part of a Path of Building code.'));
   }
   let bytes;
   try {
@@ -201,23 +202,23 @@ export async function decodePobCode(code) {
     const bin = atob(padded);
     bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   } catch {
-    throw new Error('Código inválido: não consegui decodificar o texto colado (base64). Confira se copiou o código inteiro.');
+    throw new Error(t('Código inválido: não consegui decodificar o texto colado (base64). Confira se copiou o código inteiro.', 'Invalid code: I could not decode the pasted text (base64). Check that you copied the whole code.'));
   }
   let xml;
   try {
     xml = await inflate(bytes);
   } catch {
-    throw new Error('Código inválido: o conteúdo não descomprimiu como um código do Path of Building. Confira se copiou o código inteiro, sem cortar o começo ou o fim.');
+    throw new Error(t('Código inválido: o conteúdo não descomprimiu como um código do Path of Building. Confira se copiou o código inteiro, sem cortar o começo ou o fim.', 'Invalid code: the content did not decompress as a Path of Building code. Check that you copied the whole code, without cutting the start or the end.'));
   }
   if (!xml.includes('<PathOfBuilding') && !xml.includes('<Build')) {
-    throw new Error('O código descomprimiu, mas não parece ser uma build do Path of Building (PoE2).');
+    throw new Error(t('O código descomprimiu, mas não parece ser uma build do Path of Building (PoE2).', 'The code decompressed, but it does not look like a Path of Building (PoE2) build.'));
   }
   return parsePobXml(xml);
 }
 
 async function inflate(bytes) {
   if (typeof DecompressionStream === 'undefined') {
-    throw new Error('sem DecompressionStream');
+    throw new Error(t('sem DecompressionStream', 'DecompressionStream unavailable'));
   }
   // Código PoB = zlib (deflate com cabeçalho zlib).
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
@@ -319,7 +320,7 @@ export function parsePlayerResistances(xml) {
 
 export function parsePobXml(xml) {
   if (typeof xml !== 'string' || !xml.includes('<Build')) {
-    throw new Error('XML inválido: não encontrei a build (<Build>) no conteúdo.');
+    throw new Error(t('XML inválido: não encontrei a build (<Build>) no conteúdo.', 'Invalid XML: I did not find the build (<Build>) in the content.'));
   }
   const buildAttrs = attrsOf((xml.match(/<Build\b[^>]*>/) || [''])[0]);
 
@@ -334,8 +335,11 @@ export function parsePobXml(xml) {
       const m = body.match(new RegExp(`<WeaponSet${n}\\b[^>]*nodes="([^"]*)"`));
       return m ? parseIdList(m[1]) : [];
     };
+    const specNumber = specs.length + 1;
     specs.push({
-      title: attrs.title || `Árvore ${specs.length + 1}`,
+      // Titulo do codigo fica como veio; o gerado pelo app
+      // acompanha o idioma (getter logo abaixo do push).
+      title: attrs.title || '',
       treeVersion: attrs.treeVersion || null,
       classId: attrs.classId != null ? Number(attrs.classId) : null,
       ascendancyId: attrs.ascendancyInternalId || null,
@@ -344,9 +348,18 @@ export function parsePobXml(xml) {
       weaponSet2: ws(2),
       weaponSet3: ws(3),
     });
+    if (!specs[specs.length - 1].title) {
+      Object.defineProperty(specs[specs.length - 1], 'title', {
+        enumerable: true,
+        get: () => t(`Árvore ${specNumber}`, `Tree ${specNumber}`),
+      });
+    }
   }
   if (!specs.length) {
-    specs.push({ title: 'Árvore 1', treeVersion: null, classId: null, ascendancyId: null, nodes: [], weaponSet1: [], weaponSet2: [], weaponSet3: [] });
+    specs.push({
+      get title() { return t('Árvore 1', 'Tree 1'); },
+      treeVersion: null, classId: null, ascendancyId: null, nodes: [], weaponSet1: [], weaponSet2: [], weaponSet3: [],
+    });
   }
 
   // --- Skills (primeiro SkillSet; sem SkillSet, todos os <Skill>) ---
@@ -498,7 +511,7 @@ const START_ALIASES = {
 
 export function indexTree(treeData) {
   if (!treeData || typeof treeData !== 'object' || !treeData.nodes) {
-    throw new Error('Dados da árvore inválidos: esperado o data.json da árvore oficial (com "nodes").');
+    throw new Error(t('Dados da árvore inválidos: esperado o data.json da árvore oficial (com "nodes").', 'Invalid tree data: expected the official tree data.json (with "nodes").'));
   }
   const rawNodes = Array.isArray(treeData.nodes)
     ? treeData.nodes.map((n) => [String(n.skill ?? n.id), n])
@@ -692,14 +705,14 @@ export function centerLabelLayout(radiusPx, text, measureWidth = null) {
 // "SIX"...). Para o jogador, o início dele mostra o nome da classe dele;
 // início de outra classe não ganha rótulo confuso.
 export function displayNodeName(node, { className = null, classStartId = null } = {}) {
-  if (!node) return 'Passiva';
+  if (!node) return t('Passiva', 'Passive');
   if (node.classStartIndex != null) {
     if (className && classStartId != null && String(node.skill) === String(classStartId)) {
       return className;
     }
-    return 'Início de outra classe';
+    return t('Início de outra classe', 'Another class start');
   }
-  return node.name || 'Passiva';
+  return node.name || t('Passiva', 'Passive');
 }
 
 // Classes com arte no export oficial (background-<classe>.webp).
@@ -738,11 +751,44 @@ export function classArtInfo(treeClasses, className, ascendancyName = null) {
 
 const decodeCache = new Map();
 
+// Copia da referencia com os textos visiveis (title/author/notes/why
+// e nota de cada etapa) como getters: referencias.json guarda o PT no
+// campo normal e o EN no campo irmao (titleEn, notesEn...); a leitura
+// na exibicao escolhe pelo idioma ativo, entao trocar o idioma com a
+// referencia ja carregada na tela traduz sem recarregar nada. Sem
+// campo EN, o texto original aparece nos dois idiomas.
+function localizedReference(ref) {
+  const out = { ...ref };
+  for (const field of ['title', 'author', 'notes', 'why']) {
+    const pt = ref[field];
+    const en = ref[field + 'En'];
+    if (typeof pt === 'string' && typeof en === 'string' && en !== pt) {
+      Object.defineProperty(out, field, {
+        enumerable: true,
+        get: () => t(pt, en),
+      });
+    }
+  }
+  if (Array.isArray(ref.skillProgression)) {
+    out.skillProgression = ref.skillProgression.map((stage) => {
+      if (!stage || typeof stage.note !== 'string' || typeof stage.noteEn !== 'string') return stage;
+      const copy = { ...stage };
+      const { note, noteEn } = stage;
+      Object.defineProperty(copy, 'note', {
+        enumerable: true,
+        get: () => t(note, noteEn),
+      });
+      return copy;
+    });
+  }
+  return out;
+}
+
 export async function prepareReferences(references) {
   const list = normalizeReferences(references);
   const out = [];
   for (const ref of list) {
-    if (ref.build || !ref.code) { out.push(ref); continue; }
+    if (ref.build || !ref.code) { out.push(localizedReference(ref)); continue; }
     if (!decodeCache.has(ref.code)) {
       try {
         decodeCache.set(ref.code, { build: await decodePobCode(ref.code) });
@@ -751,7 +797,11 @@ export async function prepareReferences(references) {
       }
     }
     const cached = decodeCache.get(ref.code);
-    out.push(cached.build ? { ...ref, build: cached.build } : { ...ref, decodeError: cached.error });
+    const localized = localizedReference(ref);
+    // Sem spread aqui: ele avaliaria os getters e congelaria o idioma.
+    if (cached.build) localized.build = cached.build;
+    else localized.decodeError = cached.error;
+    out.push(localized);
   }
   return out;
 }
@@ -838,11 +888,12 @@ export function referenceStagesFor(references, ascendancyName, band, treeIndex =
       const spec = ref.build.specs[specIndex];
       stages.push({
         referenceId: ref.id,
-        title: ref.title,
-        author: ref.author || null,
+        // Getters: estagio guardado na tela acompanha o idioma.
+        get title() { return ref.title; },
+        get author() { return ref.author || null; },
         url: ref.url || null,
         specIndex,
-        specTitle: spec.title,
+        get specTitle() { return spec.title; },
         nodes: [...(spec.nodes || [])],
         ascendancyOrder: ref.ascendancyOrder || null,
         weaponType: ref.weaponType || ref.build.weaponType || null,
@@ -881,8 +932,19 @@ function bfsDistances(treeIndex, origins, allowed = null) {
 
 export function validateBuild(build, specIndex, treeIndex, references) {
   const issues = [];
-  const issue = (severity, code, message, nodeId) =>
-    issues.push(nodeId != null ? { severity, code, message, nodeId } : { severity, code, message });
+  // message como getter com os dois textos: o resultado da validacao
+  // pode ficar guardado (useMemo/estado) enquanto o idioma troca, e a
+  // leitura na exibicao sai no idioma ativo. severity/code sao
+  // codigos internos, nao texto visivel.
+  const issue = (severity, code, pt, en, nodeId) => {
+    const entry = { severity, code };
+    Object.defineProperty(entry, 'message', {
+      enumerable: true,
+      get: () => t(pt, en),
+    });
+    if (nodeId != null) entry.nodeId = nodeId;
+    issues.push(entry);
+  };
 
   const level = clampLevel(build?.level ?? 1);
   const band = bandForLevel(level);
@@ -909,7 +971,8 @@ export function validateBuild(build, specIndex, treeIndex, references) {
   const unknown = [...breakdown.unknown];
   if (unknown.length) {
     issue('aviso', 'unknown-nodes',
-      `${unknown.length} nó(s) do código não existem na árvore atual (IDs ${unknown.join(', ')}) — a build pode ser de outro patch/versão da árvore ou trazer nós especiais do planner. Eles foram ignorados nos pontos e no desenho; o restante da build foi validado normalmente.`);
+      `${unknown.length} nó(s) do código não existem na árvore atual (IDs ${unknown.join(', ')}) — a build pode ser de outro patch/versão da árvore ou trazer nós especiais do planner. Eles foram ignorados nos pontos e no desenho; o restante da build foi validado normalmente.`,
+      `${unknown.length} node(s) from the code do not exist in the current tree (IDs ${unknown.join(', ')}) — the build may be from another patch/tree version or include special planner nodes. They were ignored in the points and the drawing; the rest of the build was validated normally.`);
   }
 
   // --- Ascendência x classe ---
@@ -919,12 +982,14 @@ export function validateBuild(build, specIndex, treeIndex, references) {
     const belongs = ascDef?.className === className || specAscId.startsWith(className);
     if (!belongs) {
       issue('erro', 'ascendancy-class-mismatch',
-        `A ascendência ${ascDef?.name || specAscId} não pertence à classe ${className}. Confira a classe/ascendência da build.`);
+        `A ascendência ${ascDef?.name || specAscId} não pertence à classe ${className}. Confira a classe/ascendência da build.`,
+        `The ${ascDef?.name || specAscId} ascendancy does not belong to the ${className} class. Check the build class/ascendancy.`);
     }
   }
   if (ascendancyName && classDef && !classDef.ascendancies.some((a) => a.name === ascendancyName)) {
     issue('erro', 'ascendancy-class-mismatch',
-      `${ascendancyName} não é uma ascendência de ${className} (opções: ${classDef.ascendancies.map((a) => a.name).join(', ')}).`);
+      `${ascendancyName} não é uma ascendência de ${className} (opções: ${classDef.ascendancies.map((a) => a.name).join(', ')}).`,
+      `${ascendancyName} is not a ${className} ascendancy (options: ${classDef.ascendancies.map((a) => a.name).join(', ')}).`);
   }
   const expectedAscId = specAscId
     || classDef?.ascendancies.find((a) => a.name === ascendancyName)?.id
@@ -937,7 +1002,8 @@ export function validateBuild(build, specIndex, treeIndex, references) {
     const names = otherAscNodes.slice(0, 5)
       .map((id) => treeIndex.nodesById.get(id)?.name || id).join(', ');
     issue('erro', 'other-ascendancy-nodes',
-      `${otherAscNodes.length} nó(s) são de outra ascendência, não de ${ascendancyName || expectedAscId} (${names}${otherAscNodes.length > 5 ? ', …' : ''}). Confira a ascendência da build.`);
+      `${otherAscNodes.length} nó(s) são de outra ascendência, não de ${ascendancyName || expectedAscId} (${names}${otherAscNodes.length > 5 ? ', …' : ''}). Confira a ascendência da build.`,
+      `${otherAscNodes.length} node(s) belong to another ascendancy, not ${ascendancyName || expectedAscId} (${names}${otherAscNodes.length > 5 ? ', …' : ''}). Check the build ascendancy.`);
   }
 
   // --- Conectividade (por conjunto: principal, principal+WS1, principal+WS2) ---
@@ -970,10 +1036,13 @@ export function validateBuild(build, specIndex, treeIndex, references) {
       const names = [...disconnected].slice(0, 5)
         .map((id) => treeIndex.nodesById.get(id)?.name || id).join(', ');
       issue('aviso', 'disconnected-nodes',
-        `${disconnected.size} nó(s) estão desconectados do início da classe ${className || ''} (${names}${disconnected.size > 5 ? ', …' : ''}) — falta caminho de passivas alocadas até eles${unknown.length ? ', ou a ligação passava por um dos nós desconhecidos ignorados' : ''} (a menos que sejam alocados por jewel).`);
+        `${disconnected.size} nó(s) estão desconectados do início da classe ${className || ''} (${names}${disconnected.size > 5 ? ', …' : ''}) — falta caminho de passivas alocadas até eles${unknown.length ? ', ou a ligação passava por um dos nós desconhecidos ignorados' : ''} (a menos que sejam alocados por jewel).`,
+        `${disconnected.size} node(s) are disconnected from the ${className || ''} class start (${names}${disconnected.size > 5 ? ', …' : ''}) — there is no path of allocated passives to them${unknown.length ? ', or the connection went through one of the ignored unknown nodes' : ''} (unless they are allocated by a jewel).`);
     }
   } else if (className) {
-    issue('aviso', 'unknown-class-start', `Não encontrei o início da classe ${className} na árvore; a conectividade não foi verificada.`);
+    issue('aviso', 'unknown-class-start',
+      `Não encontrei o início da classe ${className} na árvore; a conectividade não foi verificada.`,
+      `I did not find the ${className} class start in the tree; connectivity was not checked.`);
   }
 
   // --- Conectividade da ascendência (agrupada) ---
@@ -987,7 +1056,8 @@ export function validateBuild(build, specIndex, treeIndex, references) {
         const names = disconnectedAsc.slice(0, 5)
           .map((id) => treeIndex.nodesById.get(id)?.name || id).join(', ');
         issue('aviso', 'disconnected-ascendancy-nodes',
-          `${disconnectedAsc.length} nó(s) de ascendência estão desconectados do início da ascendência (${names}${disconnectedAsc.length > 5 ? ', …' : ''}).`);
+          `${disconnectedAsc.length} nó(s) de ascendência estão desconectados do início da ascendência (${names}${disconnectedAsc.length > 5 ? ', …' : ''}).`,
+          `${disconnectedAsc.length} ascendancy node(s) are disconnected from the ascendancy start (${names}${disconnectedAsc.length > 5 ? ', …' : ''}).`);
       }
     }
   }
@@ -998,33 +1068,42 @@ export function validateBuild(build, specIndex, treeIndex, references) {
   const spentWithSet = points.main + Math.max(points.weaponSet1, points.weaponSet2, breakdown.ws3.size);
   if (spentWithSet > expected.totalMax + grantedPoints) {
     issue('erro', 'points-over-budget',
-      `Pontos acima do orçamento: ${spentWithSet} gastos (principal ${points.main} + weapon set) para o nível ${level}, que permite no máximo ~${expected.totalMax} (${expected.levelPoints} de nível + até ${expected.campaignMax} de campanha).`);
+      `Pontos acima do orçamento: ${spentWithSet} gastos (principal ${points.main} + weapon set) para o nível ${level}, que permite no máximo ~${expected.totalMax} (${expected.levelPoints} de nível + até ${expected.campaignMax} de campanha).`,
+      `Points over budget: ${spentWithSet} spent (main ${points.main} + weapon set) for level ${level}, which allows at most ~${expected.totalMax} (${expected.levelPoints} from levels + up to ${expected.campaignMax} from the campaign).`);
   } else if (spentWithSet < expected.totalMin + grantedPoints - 2 && level >= 10) {
     issue('aviso', 'points-under-budget',
-      `Pontos sobrando: ${spentWithSet} gastos para o nível ${level}; o esperado é pelo menos ~${expected.totalMin}. Você pode ter pontos de campanha/nível ainda não gastos.`);
+      `Pontos sobrando: ${spentWithSet} gastos para o nível ${level}; o esperado é pelo menos ~${expected.totalMin}. Você pode ter pontos de campanha/nível ainda não gastos.`,
+      `Points left over: ${spentWithSet} spent for level ${level}; at least ~${expected.totalMin} is expected. You may have campaign/level points not spent yet.`);
   }
-  for (const [label, size] of [['Conjunto de Armas 1', points.weaponSet1], ['Conjunto de Armas 2', points.weaponSet2]]) {
+  for (const [label, labelEn, size] of [['Conjunto de Armas 1', 'Weapon Set 1', points.weaponSet1], ['Conjunto de Armas 2', 'Weapon Set 2', points.weaponSet2]]) {
     if (size > 24) {
       issue('erro', 'weapon-set-over-budget',
-        `${label} tem ${size} pontos específicos; o limite de weapon set é 24.`);
+        `${label} tem ${size} pontos específicos; o limite de weapon set é 24.`,
+        `${labelEn} has ${size} specific points; the weapon set limit is 24.`);
     }
   }
   if (points.ascendancy > 8) {
     issue('erro', 'ascendancy-over-budget',
-      `Ascendência com ${points.ascendancy} pontos; o máximo é 8 (4 trials).`);
+      `Ascendência com ${points.ascendancy} pontos; o máximo é 8 (4 trials).`,
+      `Ascendancy with ${points.ascendancy} points; the maximum is 8 (4 trials).`);
   } else if (points.ascendancy % 2 === 1) {
     issue('aviso', 'ascendancy-odd-points',
-      `Ascendência com ${points.ascendancy} pontos (ímpar): trials dão 2 pontos por vez, então provavelmente falta alocar 1 ponto ou há um nó a mais.`);
+      `Ascendência com ${points.ascendancy} pontos (ímpar): trials dão 2 pontos por vez, então provavelmente falta alocar 1 ponto ou há um nó a mais.`,
+      `Ascendancy with ${points.ascendancy} points (odd): trials give 2 points at a time, so you probably still need to allocate 1 point or there is one node too many.`);
   }
 
   // --- Keystone/jewel em weapon set ---
-  for (const [label, ws] of [['Conjunto de Armas 1', breakdown.ws1], ['Conjunto de Armas 2', breakdown.ws2]]) {
+  for (const [label, labelEn, ws] of [['Conjunto de Armas 1', 'Weapon Set 1', breakdown.ws1], ['Conjunto de Armas 2', 'Weapon Set 2', breakdown.ws2]]) {
     for (const id of ws) {
       const node = treeIndex.nodesById.get(id);
       if (node?.isKeystone) {
-        issue('erro', 'keystone-in-weapon-set', `A keystone "${node.name}" está no ${label}; keystones não podem ser específicas de weapon set.`, id);
+        issue('erro', 'keystone-in-weapon-set',
+          `A keystone "${node.name}" está no ${label}; keystones não podem ser específicas de weapon set.`,
+          `The "${node.name}" keystone is in ${labelEn}; keystones cannot be weapon-set specific.`, id);
       } else if (node?.isJewelSocket) {
-        issue('erro', 'jewel-in-weapon-set', `O socket de jewel "${node.name || id}" está no ${label}; sockets de jewel não podem ser específicos de weapon set.`, id);
+        issue('erro', 'jewel-in-weapon-set',
+          `O socket de jewel "${node.name || id}" está no ${label}; sockets de jewel não podem ser específicos de weapon set.`,
+          `The "${node.name || id}" jewel socket is in ${labelEn}; jewel sockets cannot be weapon-set specific.`, id);
       }
     }
   }
@@ -1037,7 +1116,8 @@ export function validateBuild(build, specIndex, treeIndex, references) {
       if (required && !required.includes(weaponType)) {
         const label = WEAPON_TYPES.find((w) => w.id === weaponType)?.label || weaponType;
         issue('aviso', 'skill-weapon-mismatch',
-          `A skill ${skill.name} exige ${required.map((r) => WEAPON_TYPES.find((w) => w.id === r)?.label || r).join(' ou ')}, mas a arma da build é ${label}.`);
+          `A skill ${skill.name} exige ${required.map((r) => WEAPON_TYPES.find((w) => w.id === r)?.label || r).join(' ou ')}, mas a arma da build é ${label}.`,
+          `The ${skill.name} skill requires ${required.map((r) => WEAPON_TYPES.find((w) => w.id === r)?.label || r).join(' or ')}, but the build weapon is ${label}.`);
       }
     }
     const offhand = new Set(['shield', 'buckler', 'quiver', 'focus']);
@@ -1058,7 +1138,8 @@ export function validateBuild(build, specIndex, treeIndex, references) {
     if (deadPoints.length) {
       const label = WEAPON_TYPES.find((w) => w.id === weaponType)?.label || weaponType;
       issue('aviso', 'weapon-node-dead-points',
-        `${deadPoints.length} nó(s) mencionam outra arma que não ${label} (${deadPoints.slice(0, 5).join(', ')}${deadPoints.length > 5 ? ', …' : ''}) — podem ser pontos mortos para essa arma.`);
+        `${deadPoints.length} nó(s) mencionam outra arma que não ${label} (${deadPoints.slice(0, 5).join(', ')}${deadPoints.length > 5 ? ', …' : ''}) — podem ser pontos mortos para essa arma.`,
+        `${deadPoints.length} node(s) mention a weapon other than ${label} (${deadPoints.slice(0, 5).join(', ')}${deadPoints.length > 5 ? ', …' : ''}) — they may be dead points for that weapon.`);
     }
   }
 
@@ -1157,13 +1238,15 @@ export function validateBuild(build, specIndex, treeIndex, references) {
       const laterTaken = order.slice(i + 1).some((n) => takenNames.includes(n));
       if (laterTaken && !takenNames.includes(name)) {
         issue('aviso', 'ascendancy-order',
-          `Ordem de ascendência: a referência pega ${name} antes de ${order.slice(i + 1).find((n) => takenNames.includes(n))}; você ainda não tem ${name}.`);
+          `Ordem de ascendência: a referência pega ${name} antes de ${order.slice(i + 1).find((n) => takenNames.includes(n))}; você ainda não tem ${name}.`,
+          `Ascendancy order: the reference takes ${name} before ${order.slice(i + 1).find((n) => takenNames.includes(n))}; you do not have ${name} yet.`);
       }
     });
     for (const name of takenNames) {
       if (!order.includes(name)) {
         issue('info', 'ascendancy-off-order',
-          `O nó de ascendência ${name} não está na ordem recomendada da referência (${order.join(' → ')}). Confira se foi intencional.`);
+          `O nó de ascendência ${name} não está na ordem recomendada da referência (${order.join(' → ')}). Confira se foi intencional.`,
+          `The ${name} ascendancy node is not in the reference recommended order (${order.join(' → ')}). Check whether that was intentional.`);
       }
     }
   }
@@ -1427,16 +1510,17 @@ export function fillBudget(level) {
 export function suggestBuilds(references, { className = null, ascendancyName = null, weaponType = null, level = null } = {}) {
   const band = level != null ? bandForLevel(level) : null;
   const filters = [
-    { field: 'className', label: 'classe', value: className },
-    { field: 'ascendancyName', label: 'ascendência', value: ascendancyName },
-    { field: 'weaponType', label: 'arma', value: weaponType },
+    { field: 'className', labelPt: 'classe', labelEn: 'class', value: className },
+    { field: 'ascendancyName', labelPt: 'ascendência', labelEn: 'ascendancy', value: ascendancyName },
+    { field: 'weaponType', labelPt: 'arma', labelEn: 'weapon', value: weaponType },
   ].filter((f) => f.value);
   const weights = { ascendancyName: 100, className: 60, weaponType: 30 };
   const scored = [];
   for (const ref of normalizeReferences(references)) {
     const checks = filters.map((f) => ({
       field: f.field,
-      label: f.label,
+      // Getter: sugestao guardada na tela acompanha o idioma.
+      get label() { return t(f.labelPt, f.labelEn); },
       filterValue: f.value,
       referenceValue: ref[f.field] || null,
       match: ref[f.field] === f.value,
@@ -1486,8 +1570,37 @@ export function phaseSkillsFor(reference, level) {
     if ((stage.fromLevel || 1) <= lv) current = stage;
     else if (!next) next = stage;
   }
-  if (current) return { skills: current.skills || [], note: current.note || null, next };
-  if (progression.length) return { skills: progression[0].skills || [], note: progression[0].note || null, next: progression[1] || null };
+  // note/next como getters delegando a etapa: se a referencia veio
+  // preparada, a nota ja reavalia o idioma; se veio crua do JSON, o
+  // noteEn irmao resolve. Resultado guardado nao congela o idioma.
+  const stageNote = (stage) => (stage
+    ? (typeof stage.noteEn === 'string' && typeof stage.note === 'string'
+      ? t(stage.note, stage.noteEn)
+      : (stage.note || null))
+    : null);
+  const localizedStage = (stage) => {
+    if (!stage) return null;
+    const copy = { ...stage };
+    Object.defineProperty(copy, 'note', {
+      enumerable: true,
+      get: () => stageNote(stage),
+    });
+    return copy;
+  };
+  if (current) {
+    return {
+      skills: current.skills || [],
+      get note() { return stageNote(current); },
+      next: localizedStage(next),
+    };
+  }
+  if (progression.length) {
+    return {
+      skills: progression[0].skills || [],
+      get note() { return stageNote(progression[0]); },
+      next: localizedStage(progression[1] || null),
+    };
+  }
   return {
     skills: (reference?.build?.skills || []).map((s) => s.name),
     note: null,
@@ -1712,7 +1825,7 @@ export function fillBuildForLevel(reference, treeIndex, level, options = {}) {
       className,
       ascendancyName,
       specs: [{
-        title: `Build sugerida até o nível ${lv}`,
+        get title() { return t(`Build sugerida até o nível ${lv}`, `Suggested build up to level ${lv}`); },
         treeVersion: reference.build.specs[0]?.treeVersion || null,
         classId: reference.build.specs[0]?.classId ?? null,
         ascendancyId,
@@ -1923,8 +2036,16 @@ export function guideReferencePanel(reference, level) {
   return {
     guideOnly: true,
     id: reference.id,
-    title: reference.title,
-    author: reference.author || null,
+    // Getters delegando a referencia (preparada ou crua com *En):
+    // painel guardado na tela acompanha a troca de idioma.
+    get title() {
+      return typeof reference.titleEn === 'string' && typeof reference.title === 'string'
+        ? t(reference.title, reference.titleEn) : reference.title;
+    },
+    get author() {
+      return typeof reference.authorEn === 'string' && typeof reference.author === 'string'
+        ? t(reference.author, reference.authorEn) : (reference.author || null);
+    },
     url: reference.url || null,
     pobUrl: reference.pobUrl || null,
     patch: reference.patch || null,
@@ -1932,13 +2053,23 @@ export function guideReferencePanel(reference, level) {
     ascendancyName: reference.ascendancyName || null,
     weaponType: reference.weaponType || null,
     mainSkill: reference.mainSkill || null,
-    why: reference.why || null,
+    get why() {
+      return typeof reference.whyEn === 'string' && typeof reference.why === 'string'
+        ? t(reference.why, reference.whyEn) : (reference.why || null);
+    },
     ascendancyOrder: Array.isArray(reference.ascendancyOrder)
       ? reference.ascendancyOrder : [],
     phaseSkills: phaseSkillsFor(reference, level),
-    message: 'Esta referência ainda não tem código público no pacote do app, '
-      + 'então a árvore não preenche automaticamente e não há aba de '
-      + 'equipamentos para mostrar: sem o código da build, o app não tem '
-      + 'os itens e as gemas dela.',
+    get message() {
+      return t(
+        'Esta referência ainda não tem código público no pacote do app, '
+          + 'então a árvore não preenche automaticamente e não há aba de '
+          + 'equipamentos para mostrar: sem o código da build, o app não tem '
+          + 'os itens e as gemas dela.',
+        'This reference does not have a public code in the app package yet, '
+          + 'so the tree does not fill in automatically and there is no gear tab '
+          + 'to show: without the build code, the app does not have its items and gems.',
+      );
+    },
   };
 }

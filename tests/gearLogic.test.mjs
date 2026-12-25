@@ -208,11 +208,11 @@ test('sub-abas Arvore/Habilidades e Equipamentos e botao Inicio', () => {
   const jsx = fs.readFileSync(path.join(root, 'src/BuildValidatorTab.jsx'), 'utf8');
   const gear = fs.readFileSync(path.join(root, 'src/GearPanel.jsx'), 'utf8');
   assert.match(jsx, /role="tablist"/);
-  assert.match(jsx, />\s*Árvore\s*</);
-  assert.match(jsx, />\s*Habilidades e Equipamentos\s*</);
+  assert.match(jsx, /\{t\('Árvore', 'Tree'\)\}/);
+  assert.match(jsx, /\{t\('Habilidades e Equipamentos', 'Skills and Equipment'\)\}/);
   assert.match(jsx, /<GearPanel/);
   assert.doesNotMatch(jsx, /Voltar ao modo iniciante/);
-  assert.match(jsx, />\s*Início\s*</);
+  assert.match(jsx, /\{t\('Início', 'Start'\)\}/);
   // Lista de texto antiga substituida pela sub-aba visual.
   assert.doesNotMatch(jsx, /Equipamentos da build/);
   assert.match(gear, /gear-grid/);

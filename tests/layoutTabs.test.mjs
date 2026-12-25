@@ -75,7 +75,7 @@ test('combo da liga e o primeiro elemento do topo onde existe', () => {
   assert.equal(topbars.length, 4);
   // Visao Geral minimalista: combo + Relatorio detalhado no mesmo
   // padrao verde do botao Ler o bau agora, na mesma barra.
-  assert.match(app, /<button className="btn-add stash-top-btn" onClick=\{\(\) => setView\('relatorio'\)\}>\s*Relatório detalhado/);
+  assert.match(app, /<button className="btn-add stash-top-btn" onClick=\{\(\) => setView\('relatorio'\)\}>\s*\{t\('Relatório detalhado', 'Detailed report'\)\}/);
   assert.doesNotMatch(app, /dashboard-report-btn/);
   // Meu equipamento: combo primeiro; Guia e Builds sem combo.
   const gear = read('src/MyGearTab.jsx');

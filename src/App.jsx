@@ -19,7 +19,8 @@ import { HEADLINE_CURRENCIES, balanceSeries, readingDiffs, snapshotLeagues, snap
 import { tr, translateText, t, getLanguage, setLanguage, LANGUAGE_EVENT } from './i18n.mjs';
 import { CURRENT_LEAGUE, applyLeagueTurnover, countLeagueData, leagueDisplayName, leagueFullDisplayName, leagueOptions, leagueTurnoverPlan, leaguesForCurrent, moveLeagueData, normalizeLeagueName, planLeagueStartup } from './leagues.mjs';
 
-const fmt = (n) => Number(n || 0).toLocaleString('pt-BR');
+const fmt = (n) => Number(n || 0).toLocaleString(getLanguage() === 'en' ? 'en-US' : 'pt-BR');
+const fmtDateTime = (ts) => new Date(ts).toLocaleString(getLanguage() === 'en' ? 'en-US' : 'pt-BR');
 
 const CURRENCIES = [
   'Chaos Orb', 'Divine Orb', 'Exalted Orb', 'Mirror of Kalandra',
@@ -102,10 +103,12 @@ export function TabButton({ active, label, description, onClick }) {
 
 const fmtSigned = (n) => (n > 0 ? '+' : '') + fmt(n);
 
-const DASHBOARD_PERIODS = [
-  ['day', 'Hoje'],
-  ['week', 'Esta semana'],
-  ['month', 'Este mês'],
+// Rotulos dos periodos no idioma ativo (funcao, nao constante: a
+// troca de idioma re-renderiza e os rotulos acompanham).
+const dashboardPeriods = () => [
+  ['day', t('Hoje', 'Today')],
+  ['week', t('Esta semana', 'This week')],
+  ['month', t('Este mês', 'This month')],
 ];
 
 // Moedas em escala de azul (nada de laranja/roxo fora da arvore):
@@ -198,10 +201,10 @@ export function LeagueSelect({ leagues, value, onChange, hint, currentLeague }) 
       onMouseLeave={() => tipEvent('mouseleave')}
     >
       <label className="dashboard-league">
-        Liga:
+        {t('Liga:', 'League:')}
         <select
           value={value}
-          aria-label="Liga ativa"
+          aria-label={t('Liga ativa', 'Active league')}
           onPointerDown={() => tipEvent('open')}
           onKeyDown={(e) => {
             if (e.key === 'Escape') tipEvent('escape');
@@ -218,7 +221,7 @@ export function LeagueSelect({ leagues, value, onChange, hint, currentLeague }) 
           onBlur={() => tipEvent('blur')}
         >
           {options.map((l) => (
-            <option key={l} value={l}>{knownLeagues.includes(l) ? leagueDisplayName(l) : leagueDisplayName(l) + ' (leituras salvas)'}</option>
+            <option key={l} value={l}>{knownLeagues.includes(l) ? leagueDisplayName(l) : leagueDisplayName(l) + t(' (leituras salvas)', ' (saved readings)')}</option>
           ))}
         </select>
       </label>
@@ -237,21 +240,22 @@ export function LeagueTurnoverNotice({ endedLeague, newLeague, plan, onConfirm, 
   return (
     <div className="league-turnover-notice" role="status">
       <p>
-        <b>Nova liga: {leagueDisplayName(newLeague)}.</b>{' '}
-        A liga {leagueDisplayName(endedLeague)} acabou, e o app já abriu na liga nova.
+        <b>{t(`Nova liga: ${leagueDisplayName(newLeague)}.`, `New league: ${leagueDisplayName(newLeague)}.`)}</b>{' '}
+        {t(`A liga ${leagueDisplayName(endedLeague)} acabou, e o app já abriu na liga nova.`,
+          `The ${leagueDisplayName(endedLeague)} league has ended, and the app already opened on the new league.`)}
         {hasData
-          ? <> Suas leituras de {leagueDisplayName(endedLeague)} podem ir para <b>{leagueDisplayName('Standard')}</b>, como no jogo
+          ? <> {t('Suas leituras de', 'Your readings from')} {leagueDisplayName(endedLeague)} {t('podem ir para', 'can move to')} <b>{leagueDisplayName('Standard')}</b>{t(', como no jogo', ', just like in the game')}
             {plan.replacingTotal > 0
-              ? <>, substituindo o histórico antigo da liga Padrão</>
-              : null}. Quer mover agora?</>
-          : <> Não há leituras salvas da liga antiga para mover.</>}
+              ? <>{t(', substituindo o histórico antigo da liga Padrão', ', replacing the old Standard league history')}</>
+              : null}. {t('Quer mover agora?', 'Move them now?')}</>
+          : <> {t('Não há leituras salvas da liga antiga para mover.', 'There are no saved readings from the old league to move.')}</>}
       </p>
       <div className="league-turnover-actions">
         {hasData && (
-          <button className="btn-add" onClick={onConfirm}>Mover para a liga Padrão e continuar</button>
+          <button className="btn-add" onClick={onConfirm}>{t('Mover para a liga Padrão e continuar', 'Move to the Standard league and continue')}</button>
         )}
         <button className="btn-cancel" onClick={onKeep}>
-          {hasData ? 'Manter como está' : 'Entendi'}
+          {hasData ? t('Manter como está', 'Keep as is') : t('Entendi', 'Got it')}
         </button>
       </div>
     </div>
@@ -324,7 +328,8 @@ export function loadKnownCurrentLeague(storage) {
   } catch (e) { return null; }
 }
 
-const LEAGUE_HINT = 'Tudo que você ler do baú é salvo nesta liga. Troque aqui quando mudar de personagem/liga no jogo.';
+const leagueHint = () => t('Tudo que você ler do baú é salvo nesta liga. Troque aqui quando mudar de personagem/liga no jogo.',
+  'Everything you read from the stash is saved in this league. Switch here when you change character/league in the game.');
 
 // Grafico de evolucao do saldo de uma moeda ao longo das leituras.
 // Cada moeda tem seu painel e sua escala (Divine ~11 e Exalted ~70 nao
@@ -348,13 +353,13 @@ function BalanceChart({ series, currency }) {
     <div className="dashboard-chart">
       <div className="dashboard-chart-head">
         <span className={colorClass} title={currency}>{tr(currency)}</span>
-        <span className="note">saldo atual {fmt(values[values.length - 1])} · mínimo {fmt(min)} · máximo {fmt(max)}</span>
+        <span className="note">{t('saldo atual', 'current balance')} {fmt(values[values.length - 1])} · {t('mínimo', 'min')} {fmt(min)} · {t('máximo', 'max')} {fmt(max)}</span>
       </div>
-      <svg viewBox="0 0 320 90" className={`dashboard-chart-svg ${colorClass}`} role="img" aria-label={`Evolução do saldo de ${tr(currency)}`}>
+      <svg viewBox="0 0 320 90" className={`dashboard-chart-svg ${colorClass}`} role="img" aria-label={t(`Evolução do saldo de ${tr(currency)}`, `${tr(currency)} balance over time`)}>
         {series.length > 1 && <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" />}
         {series.map((p, i) => (
           <circle key={p.id || i} cx={x(p, i)} cy={y(p.counts[currency] || 0)} r="3" fill="currentColor">
-            <title>{new Date(p.timestamp).toLocaleString('pt-BR')}: {fmt(p.counts[currency] || 0)}</title>
+            <title>{fmtDateTime(p.timestamp)}: {fmt(p.counts[currency] || 0)}</title>
           </circle>
         ))}
       </svg>
@@ -371,12 +376,12 @@ function DashboardReport({ stashState, league, leagues, onLeagueChange, onBack, 
     .filter((r) => matchesSearch(r.type, search));
   const diffs = readingDiffs(stashState.snapshots, league).slice().reverse();
   const series = balanceSeries(stashState.snapshots, league);
-  const periodLabel = DASHBOARD_PERIODS.find(([key]) => key === period)[1];
+  const periodLabel = dashboardPeriods().find(([key]) => key === period)[1];
 
   const exportCsv = () => {
     const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const lines = [
-      ['moeda', 'entrou', 'saiu', 'lucro', 'saldo_atual', 'liga', 'periodo'].join(','),
+      [t('moeda', 'currency'), t('entrou', 'in'), t('saiu', 'out'), t('lucro', 'profit'), t('saldo_atual', 'current_balance'), t('liga', 'league'), t('periodo', 'period')].join(','),
       ...sortEntriesByValue(rows.map((r) => [r.type, r.profit, r]), sortOrder)
         .map(([, , r]) => [r.type, r.in, r.out, r.profit, r.balance, league, periodLabel].map(esc).join(',')),
     ];
@@ -392,20 +397,21 @@ function DashboardReport({ stashState, league, leagues, onLeagueChange, onBack, 
     <div className="tab-panel">
       <div className="tab-topbar">
         <LeagueSelect leagues={leagues} value={league} onChange={onLeagueChange} currentLeague={currentLeague} />
-        <button className="btn-cancel stash-top-btn" onClick={onBack}>← Voltar para a Visão Geral</button>
+        <button className="btn-cancel stash-top-btn" onClick={onBack}>{t('← Voltar para a Visão Geral', '← Back to Overview')}</button>
       </div>
       <p className="tab-description">
-        Relatório detalhado do baú — {leagueDisplayName(league)}: entrou, saiu, lucro e saldo por moeda.
+        {t(`Relatório detalhado do baú — ${leagueDisplayName(league)}: entrou, saiu, lucro e saldo por moeda.`,
+          `Detailed stash report — ${leagueDisplayName(league)}: in, out, profit and balance per currency.`)}
       </p>
 
       {snapshots.length === 0 ? (
         <div className="info">
-          <p>Nenhuma leitura salva na liga <b>{leagueDisplayName(league)}</b> ainda. Abra o baú no jogo e aperte <b>F7</b> — a leitura salva sozinha.</p>
+          <p>{t('Nenhuma leitura salva na liga', 'No saved readings in the')} <b>{leagueDisplayName(league)}</b> {t('ainda. Abra o baú no jogo e aperte', 'league yet. Open the stash in game and press')} <b>F7</b> {t('— a leitura salva sozinha.', '— the reading saves itself.')}</p>
         </div>
       ) : (
         <>
           <div className="tab-header" style={{ marginTop: 16 }}>
-            {DASHBOARD_PERIODS.map(([key, label]) => (
+            {dashboardPeriods().map(([key, label]) => (
               <button
                 key={key}
                 className={`dashboard-period-btn ${period === key ? 'active' : ''}`}
@@ -416,22 +422,23 @@ function DashboardReport({ stashState, league, leagues, onLeagueChange, onBack, 
             ))}
             <input
               type="text"
-              placeholder="Pesquisar moeda pelo nome..."
+              placeholder={t('Pesquisar moeda pelo nome...', 'Search currency by name...')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="search-input"
             />
             <button className="btn-add" onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}>
-              Lucro: {sortOrder === 'desc' ? 'maior → menor' : 'menor → maior'}
+              {t('Lucro:', 'Profit:')} {sortOrder === 'desc' ? t('maior → menor', 'highest → lowest') : t('menor → maior', 'lowest → highest')}
             </button>
-            <button className="btn-add" onClick={exportCsv} disabled={!rows.length}>Exportar CSV</button>
+            <button className="btn-add" onClick={exportCsv} disabled={!rows.length}>{t('Exportar CSV', 'Export CSV')}</button>
           </div>
           <p className="note" style={{ marginTop: 0 }}>
-            Entrou e saiu são a soma das variações entre leituras salvas cuja leitura de destino caiu no período ({periodLabel.toLowerCase()}). Lucro = entrou − saiu, na própria moeda, sem conversão.
+            {t(`Entrou e saiu são a soma das variações entre leituras salvas cuja leitura de destino caiu no período (${periodLabel.toLowerCase()}). Lucro = entrou − saiu, na própria moeda, sem conversão.`,
+              `In and out are the sum of changes between saved readings whose later reading fell in the period (${periodLabel.toLowerCase()}). Profit = in − out, in the currency itself, with no conversion.`)}
           </p>
           <table className="currency-table">
             <thead>
-              <tr><th>Moeda</th><th>Entrou</th><th>Saiu</th><th>Lucro</th><th>Saldo atual</th></tr>
+              <tr><th>{t('Moeda', 'Currency')}</th><th>{t('Entrou', 'In')}</th><th>{t('Saiu', 'Out')}</th><th>{t('Lucro', 'Profit')}</th><th>{t('Saldo atual', 'Current balance')}</th></tr>
             </thead>
             <tbody>
               {sortEntriesByValue(rows.map((r) => [r.type, r.profit, r]), sortOrder).map(([, , r]) => (
@@ -444,15 +451,15 @@ function DashboardReport({ stashState, league, leagues, onLeagueChange, onBack, 
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan="5">Nenhuma moeda bate com a pesquisa.</td></tr>
+                <tr><td colSpan="5">{t('Nenhuma moeda bate com a pesquisa.', 'No currency matches your search.')}</td></tr>
               )}
             </tbody>
           </table>
 
           <div className="summary">
-            <h3>Evolução dos saldos</h3>
+            <h3>{t('Evolução dos saldos', 'Balances over time')}</h3>
             {series.length < 2 && (
-              <p className="note">Só há a leitura base por enquanto — o gráfico ganha forma a partir da próxima leitura.</p>
+              <p className="note">{t('Só há a leitura base por enquanto — o gráfico ganha forma a partir da próxima leitura.', 'Only the base reading so far — the chart takes shape from the next reading on.')}</p>
             )}
             <div className="dashboard-charts">
               {HEADLINE_CURRENCIES.map((currency) => (
@@ -462,16 +469,16 @@ function DashboardReport({ stashState, league, leagues, onLeagueChange, onBack, 
           </div>
 
           <div className="summary">
-            <h3>Histórico de leituras ({leagueDisplayName(league)})</h3>
+            <h3>{t(`Histórico de leituras (${leagueDisplayName(league)})`, `Reading history (${leagueDisplayName(league)})`)}</h3>
             <ul className="dashboard-history">
               {diffs.map((diff) => (
                 <li key={diff.id || diff.timestamp}>
                   <div>
-                    <b>{new Date(diff.timestamp).toLocaleString('pt-BR')}</b>
-                    <span className="note"> · variação desde {new Date(diff.previousTimestamp).toLocaleString('pt-BR')}</span>
+                    <b>{fmtDateTime(diff.timestamp)}</b>
+                    <span className="note"> · {t('variação desde', 'change since')} {fmtDateTime(diff.previousTimestamp)}</span>
                   </div>
                   <div className="dashboard-changes">
-                    {diff.changes.length === 0 && <span className="note">sem variação</span>}
+                    {diff.changes.length === 0 && <span className="note">{t('sem variação', 'no change')}</span>}
                     {diff.changes.map((c) => (
                       <span key={c.type} className="dashboard-change">
                         <ProfitValue value={c.delta} /> <span title={c.type}>{tr(c.type)}</span>
@@ -482,8 +489,8 @@ function DashboardReport({ stashState, league, leagues, onLeagueChange, onBack, 
               ))}
               <li>
                 <div>
-                  <b>{new Date(snapshots[0].timestamp).toLocaleString('pt-BR')}</b>
-                  <span className="note"> · leitura base (não gera lucro; a próxima leitura é que vira variação)</span>
+                  <b>{fmtDateTime(snapshots[0].timestamp)}</b>
+                  <span className="note"> · {t('leitura base (não gera lucro; a próxima leitura é que vira variação)', 'base reading (generates no profit; the next reading is the one that becomes a change)')}</span>
                 </div>
               </li>
             </ul>
@@ -518,19 +525,20 @@ function DashboardTab({ stashState, league, onLeagueChange, currentLeague }) {
   return (
     <div className="tab-panel">
       <div className="tab-topbar">
-        <LeagueSelect leagues={leagues} value={effectiveLeague} onChange={onLeagueChange} hint={LEAGUE_HINT} currentLeague={currentLeague} />
+        <LeagueSelect leagues={leagues} value={effectiveLeague} onChange={onLeagueChange} hint={leagueHint()} currentLeague={currentLeague} />
         <button className="btn-add stash-top-btn" onClick={() => setView('relatorio')}>
-          Relatório detalhado
+          {t('Relatório detalhado', 'Detailed report')}
         </button>
       </div>
       <p className="tab-description">
-        Lucro do baú (entrou − saiu entre leituras salvas, na própria moeda)
+        {t('Lucro do baú (entrou − saiu entre leituras salvas, na própria moeda)',
+          'Stash profit (in − out between saved readings, in the currency itself)')}
       </p>
 
       {snapshots.length === 0 ? (
         <div className="info">
-          <p>Nenhuma leitura salva na liga <b>{leagueDisplayName(effectiveLeague)}</b> ainda{leagues.length > 0 ? ' (há leituras em outra liga — troque no seletor acima)' : ''}.</p>
-          <p>Abra o baú no jogo na aba de moedas, aperte <b>F7</b> e pronto: a leitura salva sozinha. A primeira vira a base; da segunda em diante o lucro aparece aqui.</p>
+          <p>{t('Nenhuma leitura salva na liga', 'No saved readings in the')} <b>{leagueDisplayName(effectiveLeague)}</b> {t('ainda', 'league yet')}{leagues.length > 0 ? t(' (há leituras em outra liga — troque no seletor acima)', ' (there are readings in another league — switch in the selector above)') : ''}.</p>
+          <p>{t('Abra o baú no jogo na aba de moedas, aperte', 'Open the stash in game on the currency tab, press')} <b>F7</b> {t('e pronto: a leitura salva sozinha. A primeira vira a base; da segunda em diante o lucro aparece aqui.', 'and that is it: the reading saves itself. The first one becomes the base; from the second on, profit shows up here.')}</p>
         </div>
       ) : (
         <>
@@ -538,7 +546,7 @@ function DashboardTab({ stashState, league, onLeagueChange, currentLeague }) {
             {HEADLINE_CURRENCIES.map((currency) => (
               <div className="stat-card dashboard-profit-card" key={currency}>
                 <div className={`stat-label ${HEADLINE_CLASSES[currency] || ''}`} title={currency}>{tr(currency)}</div>
-                {DASHBOARD_PERIODS.map(([key, label]) => (
+                {dashboardPeriods().map(([key, label]) => (
                   <div className="dashboard-profit-row" key={key}>
                     <span>{label}</span>
                     <ProfitValue
@@ -547,22 +555,22 @@ function DashboardTab({ stashState, league, onLeagueChange, currentLeague }) {
                     />
                   </div>
                 ))}
-                <div className="note">saldo no baú: {fmt((summaries.day[currency] || {}).balance || 0)}</div>
+                <div className="note">{t('saldo no baú:', 'stash balance:')} {fmt((summaries.day[currency] || {}).balance || 0)}</div>
               </div>
             ))}
           </div>
           {snapshots.length === 1 && (
-            <p className="note">Só a leitura base por enquanto: o lucro fica em zero até a próxima leitura gerar a primeira variação.</p>
+            <p className="note">{t('Só a leitura base por enquanto: o lucro fica em zero até a próxima leitura gerar a primeira variação.', 'Only the base reading so far: profit stays at zero until the next reading creates the first change.')}</p>
           )}
           {stashState.pendingReading && stashState.pendingReading.league === effectiveLeague && (
-            <p className="note">Há uma leitura aguardando revisão na aba Baú — ela só entra na conta depois de você conferir e salvar.</p>
+            <p className="note">{t('Há uma leitura aguardando revisão na aba Baú — ela só entra na conta depois de você conferir e salvar.', 'A reading is waiting for review in the Stash tab — it only counts after you check and save it.')}</p>
           )}
         </>
       )}
 
       {last && (
         <p className="note last-reading-footer">
-          Última leitura em {leagueDisplayName(effectiveLeague)}: {new Date(last.timestamp).toLocaleString('pt-BR')}
+          {t(`Última leitura em ${leagueDisplayName(effectiveLeague)}: ${fmtDateTime(last.timestamp)}`, `Last reading in ${leagueDisplayName(effectiveLeague)}: ${fmtDateTime(last.timestamp)}`)}
         </p>
       )}
     </div>
@@ -592,7 +600,7 @@ function CurrencyHistoryPanel({ currencies, league, onAdd, onDelete }) {
   const exportCsv = () => {
     const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const rows = [
-      ['id', 'tipo', 'quantidade', 'data_hora', 'liga', 'personagem'].join(','),
+      ['id', t('tipo', 'type'), t('quantidade', 'amount'), t('data_hora', 'date_time'), t('liga', 'league'), t('personagem', 'character')].join(','),
       ...currencies.filter((c) => (c.league || 'Standard') === league)
         .map((c) => [c.id, c.type, c.amount, c.timestamp, c.league || '', c.char || ''].map(esc).join(',')),
     ];
@@ -606,32 +614,32 @@ function CurrencyHistoryPanel({ currencies, league, onAdd, onDelete }) {
 
   return (
     <div>
-      <h3>Histórico de moedas — {leagueDisplayName(league)}</h3>
-      <p className="note">Registros e movimentações das moedas nesta liga. Para ver outra liga, troque no seletor acima.</p>
+      <h3>{t(`Histórico de moedas — ${leagueDisplayName(league)}`, `Currency history — ${leagueDisplayName(league)}`)}</h3>
+      <p className="note">{t('Registros e movimentações das moedas nesta liga. Para ver outra liga, troque no seletor acima.', 'Currency records and movements in this league. To see another league, switch in the selector above.')}</p>
       <div className="tab-header">
         <input
           type="text"
-          placeholder="Pesquisar moeda pelo nome..."
+          placeholder={t('Pesquisar moeda pelo nome...', 'Search currency by name...')}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           className="search-input"
         />
         <button className="btn-add" onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}>
-          Quantidade: {sortOrder === 'desc' ? 'maior → menor' : 'menor → maior'}
+          {t('Quantidade:', 'Amount:')} {sortOrder === 'desc' ? t('maior → menor', 'highest → lowest') : t('menor → maior', 'lowest → highest')}
         </button>
-        <button className="btn-add" onClick={onAdd}>+ Registrar item</button>
-        <button className="btn-add" onClick={exportCsv} disabled={!filtered.length}>Exportar CSV</button>
+        <button className="btn-add" onClick={onAdd}>{t('+ Registrar item', '+ Add item')}</button>
+        <button className="btn-add" onClick={exportCsv} disabled={!filtered.length}>{t('Exportar CSV', 'Export CSV')}</button>
       </div>
 
       <table className="currency-table">
         <thead>
           <tr>
-            <th>Moeda</th>
-            <th>Quantidade</th>
-            <th>Data / Hora</th>
-            <th>Personagem</th>
-            <th>Liga</th>
-            <th>Ação</th>
+            <th>{t('Moeda', 'Currency')}</th>
+            <th>{t('Quantidade', 'Amount')}</th>
+            <th>{t('Data / Hora', 'Date / Time')}</th>
+            <th>{t('Personagem', 'Character')}</th>
+            <th>{t('Liga', 'League')}</th>
+            <th>{t('Ação', 'Action')}</th>
           </tr>
         </thead>
         <tbody>
@@ -640,11 +648,11 @@ function CurrencyHistoryPanel({ currencies, league, onAdd, onDelete }) {
               <tr key={c.id}>
                 <td title={c.type}>{tr(c.type)}</td>
                 <td>{fmt(c.amount)}</td>
-                <td>{new Date(c.timestamp).toLocaleString('pt-BR')}</td>
+                <td>{fmtDateTime(c.timestamp)}</td>
                 <td>{c.char || '—'}</td>
                 <td>{c.league ? leagueDisplayName(c.league) : '—'}</td>
                 <td>
-                  <button className="btn-delete" onClick={() => onDelete(c.id)}>Remover</button>
+                  <button className="btn-delete" onClick={() => onDelete(c.id)}>{t('Remover', 'Remove')}</button>
                 </td>
               </tr>
             ))}
@@ -653,7 +661,7 @@ function CurrencyHistoryPanel({ currencies, league, onAdd, onDelete }) {
 
       {Object.keys(grouped).length > 0 && (
         <div className="summary">
-          <h3>Resumo por tipo (pesquisa atual)</h3>
+          <h3>{t('Resumo por tipo (pesquisa atual)', 'Summary by type (current search)')}</h3>
           <ul>
             {sortEntriesByValue(Object.entries(grouped), sortOrder).map(([type, qty]) => (
               <li key={type}><span title={type}>{tr(type)}</span>: <b>{fmt(qty)}</b></li>
@@ -718,7 +726,7 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
   const exportCsv = () => {
     const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
     const rows = [
-      ['id', 'tipo', 'quantidade', 'data_hora', 'liga', 'personagem'].join(','),
+      ['id', t('tipo', 'type'), t('quantidade', 'amount'), t('data_hora', 'date_time'), t('liga', 'league'), t('personagem', 'character')].join(','),
       ...leagueCurrencies.map((c) => [c.id, c.type, c.amount, c.timestamp, c.league || '', c.char || ''].map(esc).join(',')),
     ];
     const url = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' }));
@@ -730,7 +738,8 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
   };
 
   const clear = () => {
-    if (window.confirm('Apagar os itens registrados na liga ' + leagueFullDisplayName(league) + '? Os de outras ligas ficam. Isso não tem volta.')) onClear();
+    if (window.confirm(t('Apagar os itens registrados na liga ' + leagueFullDisplayName(league) + '? Os de outras ligas ficam. Isso não tem volta.',
+      'Delete the items recorded in the ' + leagueFullDisplayName(league) + ' league? Items in other leagues stay. This cannot be undone.'))) onClear();
   };
 
   // Mover dados de uma liga para outra: para quem leu o bau na liga
@@ -756,28 +765,38 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
     // Confirmacao com nome completo: encurtar aqui poderia confundir.
     const fromName = leagueFullDisplayName(moveFrom);
     const toName = leagueFullDisplayName(moveTo);
-    let text = 'Mover os dados de ' + fromName + ' para ' + toName + '? '
-      + 'As leituras do baú, o histórico e o equipamento passam para ' + toName
-      + ', a liga ativa vira ' + toName + ' e ' + fromName + ' fica vazia.';
+    let text = t(
+      'Mover os dados de ' + fromName + ' para ' + toName + '? '
+        + 'As leituras do baú, o histórico e o equipamento passam para ' + toName
+        + ', a liga ativa vira ' + toName + ' e ' + fromName + ' fica vazia.',
+      'Move the data from ' + fromName + ' to ' + toName + '? '
+        + 'Stash readings, history and gear move to ' + toName
+        + ', the active league becomes ' + toName + ' and ' + fromName + ' is left empty.');
     if (toCount.total > 0) {
-      text += ' ' + toName + ' já tem dados: eles ficam e os de ' + fromName
-        + ' entram junto, sem apagar nada. No equipamento, a peça que já está em '
-        + toName + ' prevalece.';
+      text += t(
+        ' ' + toName + ' já tem dados: eles ficam e os de ' + fromName
+          + ' entram junto, sem apagar nada. No equipamento, a peça que já está em '
+          + toName + ' prevalece.',
+        ' ' + toName + ' already has data: it stays, and the data from ' + fromName
+          + ' joins it without deleting anything. For gear, the piece already in '
+          + toName + ' wins.');
     }
     if (!window.confirm(text)) return;
     const result = await onMoveLeague(moveFrom, moveTo);
     if (result && result.ok) {
-      setMoveMessage('Pronto: os dados de ' + fromName + ' agora estão em ' + toName + '.');
+      setMoveMessage(t('Pronto: os dados de ' + fromName + ' agora estão em ' + toName + '.',
+        'Done: the data from ' + fromName + ' is now in ' + toName + '.'));
       setMoveFrom(moveTo);
     } else {
-      setMoveMessage('Não deu para mover. Confira as ligas escolhidas e tente de novo.');
+      setMoveMessage(t('Não deu para mover. Confira as ligas escolhidas e tente de novo.',
+        'Could not move the data. Check the leagues you picked and try again.'));
     }
   };
 
   return (
     <div className="tab-panel">
       <div className="tab-topbar">
-        <LeagueSelect leagues={leagues} value={league} onChange={setLeague} hint={LEAGUE_HINT} currentLeague={current} />
+        <LeagueSelect leagues={leagues} value={league} onChange={setLeague} hint={leagueHint()} currentLeague={current} />
         <select
           className="language-select"
           aria-label={t('Idioma', 'Language')}
@@ -789,7 +808,7 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
         </select>
       </div>
       <div className="placeholder">
-        <label>
+        <label className="settings-char-label">
           {t('Nome do personagem padrão:', 'Default character name:')}
           <input
             type="text"
@@ -798,8 +817,8 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
           />
         </label>
         <br /><br />
-        <button className="btn-add" onClick={exportCsv} disabled={!leagueCurrencies.length}>{t('Exportar planilha da liga', 'Export league spreadsheet')} {leagueDisplayName(league)} (CSV)</button>
-        <button className="btn-delete" style={{ marginLeft: 10 }} onClick={clear} disabled={!leagueCurrencies.length}>{t('Limpar dados da liga', 'Clear league data')} {leagueDisplayName(league)}</button>
+        <button className="btn-add" onClick={exportCsv} disabled={!leagueCurrencies.length}>{t(`Exportar planilha da liga ${leagueDisplayName(league)} (CSV)`, `Export ${leagueDisplayName(league)} league spreadsheet (CSV)`)}</button>
+        <button className="btn-delete" style={{ marginLeft: 10 }} onClick={clear} disabled={!leagueCurrencies.length}>{t(`Limpar dados da liga ${leagueDisplayName(league)}`, `Clear ${leagueDisplayName(league)} league data`)}</button>
         <div className="settings-move-league">
           <h3>{t('Mover dados de uma liga para outra', 'Move data from one league to another')}</h3>
           <p>{t('Use se você leu o baú na liga errada: as leituras, o histórico e o equipamento passam para a liga certa.', 'Use this if you read the stash in the wrong league: readings, history and gear move to the right league.')}</p>
@@ -823,10 +842,10 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
             <button className="btn-add" onClick={moveLeague} disabled={moveDisabled}>{t('Mover dados', 'Move data')}</button>
           </div>
           {sameLeague
-            ? <p className="note">Escolha ligas diferentes: a origem e o destino estão iguais.</p>
+            ? <p className="note">{t('Escolha ligas diferentes: a origem e o destino estão iguais.', 'Pick different leagues: source and target are the same.')}</p>
             : fromCount.total === 0
-              ? <p className="note">Não há dados em {leagueDisplayName(moveFrom)} para mover.</p>
-              : <p className="note">Em {leagueDisplayName(moveFrom)}: {fromCount.snapshots} leitura(s) do baú, {fromCount.records} registro(s) e {fromCount.gearItems} peça(s) de equipamento.</p>}
+              ? <p className="note">{t(`Não há dados em ${leagueDisplayName(moveFrom)} para mover.`, `There is no data in ${leagueDisplayName(moveFrom)} to move.`)}</p>
+              : <p className="note">{t(`Em ${leagueDisplayName(moveFrom)}: ${fromCount.snapshots} leitura(s) do baú, ${fromCount.records} registro(s) e ${fromCount.gearItems} peça(s) de equipamento.`, `In ${leagueDisplayName(moveFrom)}: ${fromCount.snapshots} stash reading(s), ${fromCount.records} record(s) and ${fromCount.gearItems} gear piece(s).`)}</p>}
           {moveMessage && <p className="note">{moveMessage}</p>}
         </div>
         <div className="settings-move-league">
@@ -849,8 +868,8 @@ export function SettingsTab({ currencies, league, leagues, setLeague, char, setC
           </button>
           {updateMessage && <p className="note">{updateMessage}</p>}
         </div>
-        <p className="note">Para o app ficar leve: arquivos baixados da internet (árvore, imagens, catálogo) que ficarem mais de 3 dias sem uso são apagados ao abrir o app — se você voltar a consultar, baixa de novo. As abas Builds e Meu equipamento começam limpas a cada abertura, sem histórico: é só colar o link/código ou procurar a build de novo. Seu baú, seu lucro e suas marcações do Guia da Campanha ficam salvos.</p>
-        <p className="note">Os dados ficam salvos em: <code>%APPDATA%/poe-currency-tracker/poe-currencies.json</code></p>
+        <p className="note">{t('Para o app ficar leve: arquivos baixados da internet (árvore, imagens, catálogo) que ficarem mais de 3 dias sem uso são apagados ao abrir o app — se você voltar a consultar, baixa de novo. As abas Builds e Meu equipamento começam limpas a cada abertura, sem histórico: é só colar o link/código ou procurar a build de novo. Seu baú, seu lucro e suas marcações do Guia da Campanha ficam salvos.', 'To keep the app light: files downloaded from the internet (tree, images, catalog) that go unused for more than 3 days are deleted when the app opens — if you look them up again, they download again. The Builds and My Gear tabs start clean every time the app opens, with no history: just paste the link/code or search for the build again. Your stash, profit and Campaign Guide checkmarks stay saved.')}</p>
+        <p className="note">{t('Os dados ficam salvos em:', 'Data is saved in:')} <code>%APPDATA%/poe-currency-tracker/poe-currencies.json</code></p>
         <p className="note">{copyrightText()}</p>
       </div>
     </div>
@@ -965,39 +984,39 @@ export function StashTab({ stashState, league, leagues, onLeagueChange, message,
   return (
     <div className="tab-panel">
       <div className="stash-topbar">
-        <LeagueSelect leagues={leagues} value={league} onChange={onLeagueChange} hint={LEAGUE_HINT} currentLeague={currentLeague} />
+        <LeagueSelect leagues={leagues} value={league} onChange={onLeagueChange} hint={leagueHint()} currentLeague={currentLeague} />
         <button className="btn-add stash-top-btn" onClick={onCapture} disabled={capturing}>
-          {capturing ? 'Lendo o baú...' : 'Ler o baú agora'}
+          {capturing ? t('Lendo o baú...', 'Reading the stash...') : t('Ler o baú agora', 'Read the stash now')}
         </button>
         <button
           className="btn-cancel stash-top-btn"
           onClick={onUndoLast}
           disabled={capturing || leagueSnapshots.length === 0}
           title={leagueSnapshots.length === 0
-            ? 'Ainda não há leitura salva nesta liga para desfazer'
-            : 'Apaga a leitura mais recente desta liga (pede confirmação)'}
+            ? t('Ainda não há leitura salva nesta liga para desfazer', 'No saved reading in this league to undo yet')
+            : t('Apaga a leitura mais recente desta liga (pede confirmação)', 'Deletes the most recent reading in this league (asks for confirmation)')}
         >
-          Desfazer última leitura
+          {t('Desfazer última leitura', 'Undo last reading')}
         </button>
-        <div className="stash-tools" role="toolbar" aria-label="Painéis do baú">
+        <div className="stash-tools" role="toolbar" aria-label={t('Painéis do baú', 'Stash panels')}>
           <StashToolButton
-            icon="ajuda" label="Como ler o baú"
-            tooltip={helpHidden ? 'Como ler o baú — mostrar a instrução do F7' : 'Como ler o baú — ocultar a instrução do F7'}
+            icon="ajuda" label={t('Como ler o baú', 'How to read the stash')}
+            tooltip={helpHidden ? t('Como ler o baú — mostrar a instrução do F7', 'How to read the stash — show the F7 instructions') : t('Como ler o baú — ocultar a instrução do F7', 'How to read the stash — hide the F7 instructions')}
             pressed={!helpHidden} onClick={() => setHelp(!helpHidden)}
           />
           <StashToolButton
-            icon="historico" label="Histórico"
-            tooltip="Histórico — registros e movimentações das moedas"
+            icon="historico" label={t('Histórico', 'History')}
+            tooltip={t('Histórico — registros e movimentações das moedas', 'History — currency records and movements')}
             pressed={panel === 'historico'} onClick={() => togglePanel('historico')}
           />
           <StashToolButton
-            icon="leituras" label="Leituras salvas"
-            tooltip="Leituras salvas — leituras anteriores do baú"
+            icon="leituras" label={t('Leituras salvas', 'Saved readings')}
+            tooltip={t('Leituras salvas — leituras anteriores do baú', 'Saved readings — previous stash readings')}
             pressed={panel === 'leituras'} onClick={() => togglePanel('leituras')}
           />
           <StashToolButton
-            icon="ajuste" label="Ajuste fino"
-            tooltip="Ajuste fino — só se a leitura vier errada"
+            icon="ajuste" label={t('Ajuste fino', 'Fine tuning')}
+            tooltip={t('Ajuste fino — só se a leitura vier errada', 'Fine tuning — only if readings come out wrong')}
             pressed={panel === 'ajuste'} onClick={() => togglePanel('ajuste')}
           />
         </div>
@@ -1009,45 +1028,45 @@ export function StashTab({ stashState, league, leagues, onLeagueChange, message,
       )}
       {panel === 'leituras' && (
         <div className="summary stash-panel">
-          <h3>Leituras salvas — {leagueDisplayName(league)}</h3>
+          <h3>{t(`Leituras salvas — ${leagueDisplayName(league)}`, `Saved readings — ${leagueDisplayName(league)}`)}</h3>
           {leagueSnapshots.length > 0 ? (
             <>
               <ul>
                 {leagueSnapshots.slice(-8).reverse().map((snap) => (
                   <li key={snap.id}>
-                    {new Date(snap.timestamp).toLocaleString('pt-BR')} · {leagueDisplayName(snap.league)} ·{' '}
-                    {fmt(Object.values(snap.counts).reduce((a, b) => a + b, 0))} itens contados
+                    {fmtDateTime(snap.timestamp)} · {leagueDisplayName(snap.league)} ·{' '}
+                    {fmt(Object.values(snap.counts).reduce((a, b) => a + b, 0))} {t('itens contados', 'items counted')}
                   </li>
                 ))}
               </ul>
               <button className="btn-cancel" onClick={onUndoLast} disabled={capturing}>
-                Desfazer última leitura
+                {t('Desfazer última leitura', 'Undo last reading')}
               </button>
             </>
           ) : (
-            <p className="note">Ainda não há leitura salva nesta liga. Abra o baú no jogo na aba de moedas e aperte F7: a primeira leitura vira a base e aparece aqui.</p>
+            <p className="note">{t('Ainda não há leitura salva nesta liga. Abra o baú no jogo na aba de moedas e aperte F7: a primeira leitura vira a base e aparece aqui.', 'No saved reading in this league yet. Open the stash in game on the currency tab and press F7: the first reading becomes the base and shows up here.')}</p>
           )}
         </div>
       )}
       {panel === 'ajuste' && (
         <div className="summary stash-panel">
-          <h3>Ajuste fino da leitura (opcional)</h3>
-          <p className="note">A posição e a escala do baú são detectadas automaticamente a cada leitura, em qualquer resolução — normalmente não precisa mexer aqui. Só use se os números vierem sistematicamente deslocados: dx/dy em pixels da referência 1920×1080 e escala como multiplicador sobre a detecção. O padrão é dx 0, dy 0, escala 1. Alterações salvam sozinhas ao sair do campo.</p>
+          <h3>{t('Ajuste fino da leitura (opcional)', 'Reading fine tuning (optional)')}</h3>
+          <p className="note">{t('A posição e a escala do baú são detectadas automaticamente a cada leitura, em qualquer resolução — normalmente não precisa mexer aqui. Só use se os números vierem sistematicamente deslocados: dx/dy em pixels da referência 1920×1080 e escala como multiplicador sobre a detecção. O padrão é dx 0, dy 0, escala 1. Alterações salvam sozinhas ao sair do campo.', 'The stash position and scale are detected automatically on every reading, at any resolution — you normally do not need to touch this. Only use it if the numbers come out systematically shifted: dx/dy in pixels of the 1920×1080 reference and scale as a multiplier over the detection. The default is dx 0, dy 0, scale 1. Changes save on their own when you leave the field.')}</p>
           <div className="stash-calibration">
             <label>dx <input type="number" value={calForm.dx} onChange={(e) => setCalForm({ ...calForm, dx: parseInt(e.target.value) || 0 })} onBlur={() => onSaveCalibration(calForm)} /></label>
             <label>dy <input type="number" value={calForm.dy} onChange={(e) => setCalForm({ ...calForm, dy: parseInt(e.target.value) || 0 })} onBlur={() => onSaveCalibration(calForm)} /></label>
-            <label>escala <input type="number" step="0.01" min="0.5" max="2" value={calForm.scale} onChange={(e) => setCalForm({ ...calForm, scale: parseFloat(e.target.value) || 1 })} onBlur={() => onSaveCalibration(calForm)} /></label>
+            <label>{t('escala', 'scale')} <input type="number" step="0.01" min="0.5" max="2" value={calForm.scale} onChange={(e) => setCalForm({ ...calForm, scale: parseFloat(e.target.value) || 1 })} onBlur={() => onSaveCalibration(calForm)} /></label>
           </div>
         </div>
       )}
       {!helpHidden && (
         <div className="info stash-help">
           <div className="stash-help-text">
-            <p>Abra o baú no jogo, na aba de moedas, e aperte <b>F7</b> (ou o botão Ler o baú agora, com o jogo em foco no monitor do cursor).</p>
-            <p>O app tira <b>um</b> print, detecta sozinho onde o baú está na tela (qualquer resolução), lê os números e descarta a imagem na hora — nada é salvo em disco. A leitura <b>salva sozinha</b> e a tabela abaixo é só para você consultar as informações do seu baú.</p>
+            <p>{t('Abra o baú no jogo, na aba de moedas, e aperte', 'Open the stash in game, on the currency tab, and press')} <b>F7</b> {t('(ou o botão Ler o baú agora, com o jogo em foco no monitor do cursor).', '(or the Read the stash now button, with the game focused on the cursor monitor).')}</p>
+            <p>{t('O app tira', 'The app takes')} <b>{t('um', 'one')}</b> {t('print, detecta sozinho onde o baú está na tela (qualquer resolução), lê os números e descarta a imagem na hora — nada é salvo em disco. A leitura', 'screenshot, detects on its own where the stash is on screen (any resolution), reads the numbers and discards the image right away — nothing is saved to disk. The reading')} <b>{t('salva sozinha', 'saves itself')}</b> {t('e a tabela abaixo é só para você consultar as informações do seu baú.', 'and the table below is just for checking your stash information.')}</p>
           </div>
           <button type="button" className="btn-cancel stash-help-hide" onClick={() => setHelp(true)}>
-            Ocultar
+            {t('Ocultar', 'Hide')}
           </button>
         </div>
       )}
@@ -1058,32 +1077,32 @@ export function StashTab({ stashState, league, leagues, onLeagueChange, message,
         <div className="summary">
           {view.editable && (
             <p className="stash-error" role="alert">
-              <b>Erro na leitura:</b>{' '}
+              <b>{t('Erro na leitura:', 'Reading error:')}</b>{' '}
               {view.reviewReasons.length > 0
                 ? view.reviewReasons.map((r) => REVIEW_REASON_LABELS[r] || r).join('; ') + '.'
-                : 'a leitura veio duvidosa.'}
-              {' '}Corrija os valores destacados em azul na tabela e salve a revisão, ou leia de novo com F7.
+                : t('a leitura veio duvidosa.', 'the reading came out doubtful.')}
+              {' '}{t('Corrija os valores destacados em azul na tabela e salve a revisão, ou leia de novo com F7.', 'Fix the values highlighted in blue in the table and save the review, or read again with F7.')}
             </p>
           )}
           <div className="tab-header">
             <input
               type="text"
-              placeholder="Pesquisar moeda pelo nome..."
+              placeholder={t('Pesquisar moeda pelo nome...', 'Search currency by name...')}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="search-input"
             />
             <button className="btn-add" onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}>
-              Quantidade: {sortOrder === 'desc' ? 'maior → menor' : 'menor → maior'}
+              {t('Quantidade:', 'Amount:')} {sortOrder === 'desc' ? t('maior → menor', 'highest → lowest') : t('menor → maior', 'lowest → highest')}
             </button>
           </div>
           <table className="currency-table">
             <thead>
               <tr>
-                <th>Moeda</th>
-                <th>Quantidade atual</th>
-                <th>Leitura anterior</th>
-                <th>Variação</th>
+                <th>{t('Moeda', 'Currency')}</th>
+                <th>{t('Quantidade atual', 'Current amount')}</th>
+                <th>{t('Leitura anterior', 'Previous reading')}</th>
+                <th>{t('Variação', 'Change')}</th>
               </tr>
             </thead>
             <tbody>
@@ -1108,25 +1127,25 @@ export function StashTab({ stashState, league, leagues, onLeagueChange, message,
                 );
               })}
               {rows.length === 0 && (
-                <tr><td colSpan="4">Nenhuma moeda bate com a pesquisa.</td></tr>
+                <tr><td colSpan="4">{t('Nenhuma moeda bate com a pesquisa.', 'No currency matches your search.')}</td></tr>
               )}
             </tbody>
           </table>
           {view.editable && (
             <div className="modal-actions" style={{ marginTop: 12 }}>
-              <button className="btn-save" onClick={() => onConfirmReading(edited)}>Salvar leitura revisada</button>
+              <button className="btn-save" onClick={() => onConfirmReading(edited)}>{t('Salvar leitura revisada', 'Save reviewed reading')}</button>
             </div>
           )}
         </div>
       ) : (
         <div className="summary">
-          <p className="note">Ainda não há leitura nesta liga. Abra o baú no jogo na aba de moedas e aperte F7: a leitura salva nesta liga ({leagueDisplayName(league)}) e a tabela completa das moedas aparece aqui. Leituras de outras ligas ficam guardadas nelas — troque no seletor acima para ver.</p>
+          <p className="note">{t(`Ainda não há leitura nesta liga. Abra o baú no jogo na aba de moedas e aperte F7: a leitura salva nesta liga (${leagueDisplayName(league)}) e a tabela completa das moedas aparece aqui. Leituras de outras ligas ficam guardadas nelas — troque no seletor acima para ver.`, `No reading in this league yet. Open the stash in game on the currency tab and press F7: the reading saves in this league (${leagueDisplayName(league)}) and the full currency table shows up here. Readings from other leagues stay stored in them — switch in the selector above to see them.`)}</p>
         </div>
       )}
       {view && (
         <p className="note last-reading-footer">
-          {view.editable ? 'Leitura aguardando revisão em ' : 'Última leitura em '}
-          {leagueDisplayName(league)}: {new Date(view.timestamp).toLocaleString('pt-BR')}
+          {view.editable ? t('Leitura aguardando revisão em ', 'Reading waiting for review in ') : t('Última leitura em ', 'Last reading in ')}
+          {leagueDisplayName(league)}: {fmtDateTime(view.timestamp)}
         </p>
       )}
     </div>
@@ -1148,7 +1167,7 @@ class TabErrorBoundary extends React.Component {
 
   componentDidCatch(error) {
     // So console local, nada sai da maquina.
-    console.error('Erro ao mostrar a aba:', error);
+    console.error(t('Erro ao mostrar a aba:', 'Error showing the tab:'), error);
   }
 
   render() {
@@ -1156,10 +1175,10 @@ class TabErrorBoundary extends React.Component {
     return (
       <div className="tab-panel">
         <div className="tab-error" role="alert">
-          <h2>Algo deu errado nesta tela</h2>
+          <h2>{t('Algo deu errado nesta tela', 'Something went wrong on this screen')}</h2>
           <p>
-            O app continua aberto — o erro ficou só nesta aba. Tente de novo;
-            se continuar, recarregue o app. Seus dados salvos não foram apagados.
+            {t('O app continua aberto — o erro ficou só nesta aba. Tente de novo; se continuar, recarregue o app. Seus dados salvos não foram apagados.',
+              'The app is still open — the error stayed in this tab only. Try again; if it keeps happening, reload the app. Your saved data was not deleted.')}
           </p>
           <div className="tab-error-actions">
             <button
@@ -1167,14 +1186,14 @@ class TabErrorBoundary extends React.Component {
               className="btn-add"
               onClick={() => this.setState({ error: null })}
             >
-              Tentar de novo
+              {t('Tentar de novo', 'Try again')}
             </button>
             <button
               type="button"
               className="btn-cancel"
               onClick={() => window.location.reload()}
             >
-              Recarregar o app
+              {t('Recarregar o app', 'Reload the app')}
             </button>
           </div>
         </div>
@@ -1381,8 +1400,10 @@ export default function App() {
     localStorage.setItem(KNOWN_CURRENT_LEAGUE_KEY, leagueNotice.newLeague);
     setLeagueNotice(null);
     await persistStash(result.stashState);
-    setStashMessage('Pronto: as leituras de ' + leagueDisplayName(leagueNotice.endedLeague)
-      + ' agora estão na liga Padrão, e a liga ativa é ' + leagueDisplayName(leagueNotice.newLeague) + '.');
+    setStashMessage(t('Pronto: as leituras de ' + leagueDisplayName(leagueNotice.endedLeague)
+        + ' agora estão na liga Padrão, e a liga ativa é ' + leagueDisplayName(leagueNotice.newLeague) + '.',
+      'Done: the readings from ' + leagueDisplayName(leagueNotice.endedLeague)
+        + ' are now in the Standard league, and the active league is ' + leagueDisplayName(leagueNotice.newLeague) + '.'));
   };
 
   // Manter como esta: nada move nem apaga; os dados da liga antiga
@@ -1394,19 +1415,12 @@ export default function App() {
   };
 
   useEffect(() => {
-    const unsub = window.electronAPI.onAddCurrency(() => {
-      setModalOpen(true);
-    });
-    return unsub;
-  }, []);
-
-  useEffect(() => {
     const unsub = window.electronAPI.onStashCaptureResult(async (result) => {
       if (result && result.ok) {
         await applyCaptureResult(result);
       } else {
         setTab('stash');
-        setStashMessage((result && result.error) || 'A leitura do baú falhou.');
+        setStashMessage((result && result.error) || t('A leitura do baú falhou.', 'The stash reading failed.'));
       }
     });
     return unsub;
@@ -1428,17 +1442,23 @@ export default function App() {
       setPendingGearCapture({ parsed, league: activeLeague });
       setTab('items');
       const who = characterLabel(leagueGear(myGearAll, activeLeague));
-      const msg = `Nada foi substituído: o equipamento atual é de ${who}. `
-        + 'Confirme no pop-up do Central do Exilado se quer trocar a configuração atual.';
+      const msg = t(`Nada foi substituído: o equipamento atual é de ${who}. `
+          + 'Confirme no pop-up do Central do Exilado se quer trocar a configuração atual.',
+        `Nothing was replaced: the current gear belongs to ${who}. `
+          + 'Confirm in the Central do Exilado pop-up if you want to replace the current setup.');
       setGearMessage(msg);
       return msg;
     }
     const { state: next, slotId, replaced } = result;
-    if (!slotId) return 'Não consegui encaixar essa peça num slot.';
+    if (!slotId) return t('Não consegui encaixar essa peça num slot.', 'I could not fit that piece into a slot.');
     persistMyGear(next);
-    const label = slotId === 'jewel' ? 'Joia' : (SLOT_LABELS[slotId] || slotId);
-    const msg = `${label} salvo: ${parsed.item.name} (liga ${leagueDisplayName(activeLeague)})`
-      + (replaced ? ` — substituiu ${replaced.name}.` : '.');
+    // F8 leva direto para Meu equipamento, com a peça já no slot.
+    setTab('items');
+    const label = slotId === 'jewel' ? t('Joia', 'Jewel') : (SLOT_LABELS[slotId] || slotId);
+    const msg = t(`${label} salvo: ${tr(parsed.item.name)} (liga ${leagueDisplayName(activeLeague)})`
+        + (replaced ? ` — substituiu ${tr(replaced.name)}.` : '.'),
+      `${label} saved: ${tr(parsed.item.name)} (${leagueDisplayName(activeLeague)} league)`
+        + (replaced ? ` — replaced ${tr(replaced.name)}.` : '.'));
     setGearMessage(msg);
     return msg;
   };
@@ -1452,7 +1472,7 @@ export default function App() {
 
   const cancelPendingGearCapture = () => {
     setPendingGearCapture(null);
-    setGearMessage('Captura cancelada: a configuração atual continua como estava.');
+    setGearMessage(t('Captura cancelada: a configuração atual continua como estava.', 'Capture cancelled: the current setup stays as it was.'));
   };
 
   // F8 no jogo: o Electron manda o texto do item sob o mouse. Antes
@@ -1625,21 +1645,26 @@ export default function App() {
       setTab('stash');
       const reasons = applied.assessment.reasons
         .map((r) => REVIEW_REASON_LABELS[r] || r).join('; ');
-      setStashMessage('Leitura não salva automaticamente: ' + reasons + '. Confira na tabela e salve a revisão, ou leia de novo com F7.');
+      setStashMessage(t('Leitura não salva automaticamente: ' + reasons + '. Confira na tabela e salve a revisão, ou leia de novo com F7.',
+        'Reading not saved automatically: ' + reasons + '. Check it in the table and save the review, or read again with F7.'));
     } else if (applied.outcome === 'base') {
       setTab('stash');
-      setStashMessage('Leitura salva como base da liga ' + leagueDisplayName(result.reading.league) + '. A próxima leitura já mostra a variação.');
+      setStashMessage(t('Leitura salva como base da liga ' + leagueDisplayName(result.reading.league) + '. A próxima leitura já mostra a variação.',
+        'Reading saved as the base for the ' + leagueDisplayName(result.reading.league) + ' league. The next reading will already show the change.'));
     } else if (applied.outcome === 'unchanged') {
       setTab('stash');
-      setStashMessage('Leitura feita: sem variação desde a última leitura. Nada foi duplicado.');
+      setStashMessage(t('Leitura feita: sem variação desde a última leitura. Nada foi duplicado.',
+        'Reading done: no change since the last reading. Nothing was duplicated.'));
     } else {
       setTab('stash');
-      setStashMessage('Leitura salva: ' + formatDiffSummary(applied.diff) + ' desde a última leitura.');
+      setStashMessage(t('Leitura salva: ' + formatDiffSummary(applied.diff) + ' desde a última leitura.',
+        'Reading saved: ' + formatDiffSummary(applied.diff) + ' since the last reading.'));
     }
     return applied;
   };
 
   const handleCaptureStash = async () => {
+    setTab('stash');
     setStashCapturing(true);
     setStashMessage('');
     try {
@@ -1647,7 +1672,7 @@ export default function App() {
       if (result && result.ok) {
         await applyCaptureResult(result);
       } else {
-        setStashMessage((result && result.error) || 'A leitura do baú falhou.');
+        setStashMessage((result && result.error) || t('A leitura do baú falhou.', 'The stash reading failed.'));
       }
     } finally {
       setStashCapturing(false);
@@ -1680,29 +1705,34 @@ export default function App() {
       await window.electronAPI.writeCurrencies(nextCurrencies);
     }
     setStashMessage(applied.outcome === 'base'
-      ? 'Leitura salva como base da liga ' + leagueDisplayName(pending.league) + '.'
+      ? t('Leitura salva como base da liga ' + leagueDisplayName(pending.league) + '.',
+        'Reading saved as the base for the ' + leagueDisplayName(pending.league) + ' league.')
       : applied.outcome === 'unchanged'
-        ? 'Leitura salva: sem variação desde a última leitura.'
-        : 'Leitura salva: ' + formatDiffSummary(applied.diff) + ' desde a última leitura.');
+        ? t('Leitura salva: sem variação desde a última leitura.',
+          'Reading saved: no change since the last reading.')
+        : t('Leitura salva: ' + formatDiffSummary(applied.diff) + ' desde a última leitura.',
+          'Reading saved: ' + formatDiffSummary(applied.diff) + ' since the last reading.'));
   };
 
   const handleUndoLast = async () => {
     const { state: next, removed } = undoLastSnapshot(stashState, activeLeague);
     if (!removed) return;
-    const when = new Date(removed.timestamp).toLocaleString('pt-BR');
-    if (!window.confirm('Desfazer a última leitura (' + when + ', liga ' + leagueDisplayName(removed.league) + ')? O registro e os lançamentos dela serão removidos.')) return;
+    const when = fmtDateTime(removed.timestamp);
+    if (!window.confirm(t('Desfazer a última leitura (' + when + ', liga ' + leagueDisplayName(removed.league) + ')? O registro e os lançamentos dela serão removidos.',
+      'Undo the last reading (' + when + ', ' + leagueDisplayName(removed.league) + ' league)? Its record and entries will be removed.'))) return;
     await persistStash(next);
     const nextCurrencies = currencies.filter((c) => c.snapshotId !== removed.id);
     if (nextCurrencies.length !== currencies.length) {
       setCurrencies(nextCurrencies);
       await window.electronAPI.writeCurrencies(nextCurrencies);
     }
-    setStashMessage('Leitura de ' + when + ' desfeita. Os números voltaram ao registro anterior.');
+    setStashMessage(t('Leitura de ' + when + ' desfeita. Os números voltaram ao registro anterior.',
+      'Reading from ' + when + ' undone. The numbers are back to the previous record.'));
   };
 
   const handleSaveCalibration = async (calibration) => {
     await persistStash({ ...stashState, calibration });
-    setStashMessage('Calibração salva. Vale pra próxima leitura.');
+    setStashMessage(t('Calibração salva. Vale pra próxima leitura.', 'Calibration saved. It applies to the next reading.'));
   };
 
   return (
@@ -1714,7 +1744,7 @@ export default function App() {
         </div>
         <div className="app-header-side">
           <div className="hotkey-hint">
-            <b>Alt + E</b> {t('preço', 'price')} · <b>Alt + Shift + E</b> {t('registrar item', 'log item')} · <b>F7</b> {t('ler o baú', 'read stash')} · <b>F8</b> {t('salvar peça do equipamento', 'save gear piece')}
+            <b>Alt + E</b> {t('preço', 'price')} · <b>F7</b> {t('ler o baú', 'read stash')} · <b>F8</b> {t('salvar peça do equipamento', 'save gear piece')}
           </div>
           <button
             type="button"
@@ -1761,9 +1791,9 @@ export default function App() {
         />
       )}
 
-      {stashMessage && tab !== 'stash' && (
-        <p className="stash-message" style={{ margin: '12px 20px 0' }}>{stashMessage}</p>
-      )}
+      {/* A mensagem da leitura do baú (confirmação ou erro) só aparece
+          dentro da aba Baú, via prop message do StashTab — nunca por
+          cima das outras telas. */}
 
       <main className="content">
         <TabErrorBoundary key={tab}>
@@ -1789,13 +1819,13 @@ export default function App() {
         {pendingBuildDownload && tab !== 'build' && (
           <div className="build-banner build-banner-info" role="status">
             <span>
-              Build baixada detectada: <b>{pendingBuildDownload.name}</b>
+              {t('Build baixada detectada:', 'Downloaded build detected:')} <b>{pendingBuildDownload.name}</b>
             </span>
             <button type="button" className="btn-add" onClick={() => setTab('build')}>
-              Ver e importar
+              {t('Ver e importar', 'View and import')}
             </button>
             <button type="button" className="btn-cancel" onClick={() => setPendingBuildDownload(null)}>
-              Ignorar
+              {t('Ignorar', 'Ignore')}
             </button>
           </div>
         )}
@@ -1815,7 +1845,7 @@ export default function App() {
                 leagues={snapshotLeagues(stashState.snapshots)}
                 value={activeLeague}
                 onChange={changeLeague}
-                hint="O equipamento fica nesta liga enquanto o app estiver aberto. Troque aqui quando mudar de personagem/liga no jogo."
+                hint={t('O equipamento fica nesta liga enquanto o app estiver aberto. Troque aqui quando mudar de personagem/liga no jogo.', 'Your gear stays in this league while the app is open. Switch here when you change character/league in the game.')}
                 currentLeague={currentLeague}
               />
             )}
@@ -1824,7 +1854,8 @@ export default function App() {
             onSaveParsed={saveParsedGear}
             onImportGear={(gear) => {
               persistMyGear({ ...myGearAll, [activeLeague]: gear });
-              setGearMessage('Equipamento importado para a liga ' + leagueDisplayName(activeLeague) + '.');
+              setGearMessage(t('Equipamento importado para a liga ' + leagueDisplayName(activeLeague) + '.',
+              'Gear imported into the ' + leagueDisplayName(activeLeague) + ' league.'));
             }}
             onRemoveSlot={(slotId) => persistMyGear(removeGearSlot(myGearAll, activeLeague, slotId))}
             onRemoveJewel={(index) => persistMyGear(removeGearJewel(myGearAll, activeLeague, index))}
@@ -1859,18 +1890,18 @@ export default function App() {
       {modalOpen && (
         <div className="modal-overlay" onClick={() => setModalOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Registrar item</h3>
+            <h3>{t('Registrar item', 'Add item')}</h3>
             <div className="modal-fields">
               <div className="field">
-                <label>Moeda</label>
+                <label>{t('Moeda', 'Currency')}</label>
                 <select value={newType} onChange={(e) => setNewType(e.target.value)}>
-                  {CURRENCIES.map((t) => (
-                    <option key={t} value={t}>{tr(t)}</option>
+                  {CURRENCIES.map((currency) => (
+                    <option key={currency} value={currency}>{tr(currency)}</option>
                   ))}
                 </select>
               </div>
               <div className="field">
-                <label>Quantidade</label>
+                <label>{t('Quantidade', 'Amount')}</label>
                 <input type="number" value={newAmount} onChange={(e) => setNewAmount(e.target.value)} min="1" />
               </div>
               <div className="field">
@@ -1882,13 +1913,13 @@ export default function App() {
                 />
               </div>
               <div className="field">
-                <label>Personagem</label>
+                <label>{t('Personagem', 'Character')}</label>
                 <input type="text" value={newChar} onChange={(e) => setNewChar(e.target.value)} />
               </div>
             </div>
             <div className="modal-actions">
-              <button className="btn-cancel" onClick={() => setModalOpen(false)}>Cancelar</button>
-              <button className="btn-save" onClick={handleAdd}>Salvar</button>
+              <button className="btn-cancel" onClick={() => setModalOpen(false)}>{t('Cancelar', 'Cancel')}</button>
+              <button className="btn-save" onClick={handleAdd}>{t('Salvar', 'Save')}</button>
             </div>
           </div>
         </div>

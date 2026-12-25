@@ -57,7 +57,7 @@ test('atribuicoes continuam no codigo, dentro do painel de fontes', () => {
     assert.ok(jsx.indexOf('<SourcesToggle') < jsx.search(credit), `${file}: credito fora do painel`);
   }
   // Lista de builds de referencia do Validador tambem atras do botao.
-  assert.match(read('BuildValidatorTab.jsx'), /SourcesToggle label=\{`Builds de referência usadas/);
+  assert.match(read('BuildValidatorTab.jsx'), /SourcesToggle label=\{t\(`Builds de referência usadas/);
 });
 
 test('limpeza fina: hint da liga e tooltip, ultima leitura so no rodape', () => {

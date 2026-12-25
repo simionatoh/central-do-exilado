@@ -19,9 +19,9 @@ assert.doesNotMatch(app, /tab === 'currency'/);
 assert.doesNotMatch(app, /CurrencyTab/);
 
 // Icones com tooltip/aria-label no mesmo padrao da arvore.
-assert.match(app, /tooltip="Histórico — registros e movimentações das moedas"/);
-assert.match(app, /tooltip="Leituras salvas — leituras anteriores do baú"/);
-assert.match(app, /tooltip="Ajuste fino — só se a leitura vier errada"/);
+assert.match(app, /tooltip=\{t\('Histórico — registros e movimentações das moedas'/);
+assert.match(app, /tooltip=\{t\('Leituras salvas — leituras anteriores do baú'/);
+assert.match(app, /tooltip=\{t\('Ajuste fino — só se a leitura vier errada'/);
 assert.match(app, /aria-label=\{label\}/);
 assert.match(app, /aria-pressed=\{pressed\}/);
 assert.match(app, /className="build-tree-tool"/);

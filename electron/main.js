@@ -26,6 +26,7 @@ function createWindow() {
     },
   });
 
+  require('./controle').menu(win);
   nativeTheme.on('updated', () => {
     if (!win.isDestroyed()) {
       win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#121212' : '#f2f3f5');

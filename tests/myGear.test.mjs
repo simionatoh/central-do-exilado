@@ -201,7 +201,7 @@ test('modSignature: mesmo mod com valor diferente casa', () => {
 
 test('fiacao: F8 no Electron, aba Meu equipamento e build ativa guardada', () => {
   const preco = fs.readFileSync(path.join(root, 'electron/preco.js'), 'utf-8');
-  assert.match(preco, /globalShortcut\.register\('F8'/);
+  assert.ok(preco.includes("require('./controle').register('F8'"));
   assert.match(preco, /gear:capture-item/);
   assert.match(preco, /gear:capture-feedback/);
   const main = fs.readFileSync(path.join(root, 'electron/main.js'), 'utf-8');

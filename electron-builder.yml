@@ -16,6 +16,7 @@ directories:
 # O que entra no pacote (ver CONTEUDO-DO-PACOTE.md para o porquê de cada item)
 files:
   - dist/**
+  - src/weaponDps.mjs
   - electron/**
   - build/icon.png
   - package.json

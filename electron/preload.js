@@ -72,3 +72,39 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('updater:status', listener);
   },
 });
+// Painel de atalhos nas configurações, compartilhado pelas duas interfaces.
+if (process.isMainFrame) {
+  const group = document.createElement('section');
+  group.className = 'settings-group';
+  group.id = 'controle-atalhos';
+  group.style.cssText = 'padding:16px;border:1px solid #8984ed;border-radius:12px;margin-bottom:16px;grid-column:1/-1';
+  ipcRenderer.on('controle:teclas', (_, rows, enabled) => {
+    group.replaceChildren();
+    const title = document.createElement('h3');
+    title.textContent = 'Atalhos e controle';
+    const hint = document.createElement('p');
+    hint.textContent = 'Escolha uma ação e aperte a tecla atribuída ao M1 ou M2. Use teclas diferentes.';
+    const toggle = document.createElement('input');
+    toggle.type='checkbox'; toggle.checked=enabled;
+    toggle.onchange=()=>ipcRenderer.send('controle:modo',toggle.checked);
+    const label=document.createElement('label');
+    label.append(toggle,' Modo controle no Windows. Lê o item na tela do jogo ao usar atalhos.');
+    group.append(title,label,hint);
+    for (const [id,name,key] of rows) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.style.cssText = 'margin:6px 8px 2px 0;background:#48419c;color:white;padding:10px 14px;border:1px solid #968fea;border-radius:8px;cursor:pointer';
+      button.textContent = name+' · '+key+' — Gravar atalho';
+      button.onclick = () => ipcRenderer.send('controle:gravar', id);
+      group.append(button);
+    }
+  });
+  window.addEventListener('DOMContentLoaded',()=>{
+    const mount = () => {
+      const target = document.querySelector('.settings-groups') || document.querySelector('.settings-char-label')?.parentElement;
+      if (target && group.parentElement !== target) target.prepend(group);
+    };
+    new MutationObserver(mount).observe(document.body,{childList:true,subtree:true});
+    mount();
+  });
+}

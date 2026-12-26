@@ -698,8 +698,11 @@ function registerStash(ipcMain, getWindow) {
   ipcMain.handle('stash:capture', (event, league) => captureStash(league));
 
   app.whenReady().then(() => {
-    globalShortcut.register('F7', async () => {
+    require('./controle').register('F7', async () => {
+      const overlay = require('./preco');
+      if (overlay.fecharSeAberta() || capturing) return;
       const result = await captureStash(readState().league);
+      overlay.resumoBau(result);
       const win = getWindow && getWindow();
       if (win && !win.isDestroyed()) win.webContents.send('stash:capture-result', result);
     });

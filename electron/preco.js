@@ -157,8 +157,9 @@ function vigiar() {
 function mostrar(dados) {
   if (!origem) return;
   if (!popup || popup.isDestroyed()) {
-    popup = new BrowserWindow({ width: 330, height: 120, frame: false, transparent: true,
-      resizable: false, show: false, alwaysOnTop: true, focusable: false, skipTaskbar: true });
+    popup = new BrowserWindow({ width: 330, height: 120, frame: false, transparent: false, backgroundColor: "#121214",
+      resizable: true, show: false, alwaysOnTop: true, focusable: false, skipTaskbar: true });
+    require('./controle').attach(popup);
     popup.setAlwaysOnTop(true, 'screen-saver');
     popup.setContentProtection(false); // captura de tela liberada
   }
@@ -217,13 +218,19 @@ function mostrar(dados) {
   clearTimeout(timer);
   janela.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).then(async () => {
     if (!origem || janela.isDestroyed()) return;
-    const altura = await janela.webContents.executeJavaScript('document.body.firstElementChild.offsetHeight');
-    const { x, y } = screen.getCursorScreenPoint();
-    const area = screen.getDisplayNearestPoint({ x, y }).workArea;
-    const px = x + 30 + 330 > area.x + area.width ? x - 360 : x + 30;
-    const py = Math.max(area.y, Math.min(y - 40, area.y + area.height - altura));
-    janela.setBounds({ x: Math.round(px), y: Math.round(py), width: 330, height: Math.ceil(altura) });
-    janela.showInactive();
+    const cursor = screen.getCursorScreenPoint();
+    const saved = null;
+    const {width,height,area} = await require('./controle').measure(janela, 330, saved || cursor);
+    if (janela.isDestroyed() || !origem) return;
+    const left = cursor.x + 30 + width > area.x + area.width ? cursor.x-width-30 : cursor.x+30;
+    const destino = {
+      x: Math.max(area.x, Math.min(saved ? saved.x : left, area.x+area.width-width)),
+      y: Math.max(area.y, Math.min(saved ? saved.y : cursor.y-40, area.y+area.height-height))
+    };
+
+    janela.setBounds({...destino,width,height});
+    require('./controle').present(janela);
+    janela.refreshPaging(true);
   }).catch(() => {});
   
 }
@@ -322,7 +329,7 @@ function caminhoCopiarPs1() {
 function ajudante() {
   if (!teclas || teclas.exitCode !== null) {
     teclas = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'RemoteSigned',
-      '-File', caminhoCopiarPs1()]);
+      '-File', caminhoCopiarPs1()], { windowsHide: true });
     teclas.stderr.on('data', (d) => console.log('copiar.ps1: ' + d));
   }
   return teclas;
@@ -344,14 +351,49 @@ async function copiar() {
   return '';
 }
 
+function fecharSeAberta() {
+  if ((popup && !popup.isDestroyed() && popup.isVisible()) || (ocupado && origem)) {
+    pendente = false;
+    origem = null;
+    clearInterval(vigia);
+    clearTimeout(timer);
+    if (typeof pararVigiaClique === 'function') pararVigiaClique();
+    if (popup && !popup.isDestroyed()) popup.destroy();
+    popup = null;
+    return true;
+  }
+  return false;
+}
+
+function resumoBau(result) {
+  vigiar();
+  mostrar(result?.ok ? [t('Baú lido', 'Stash scanned'), t('Confira os valores no Central.', 'Check the values in Central.')]
+    : [t('Falha ao ler o baú', 'Stash scan failed'), result?.error || t('Tente novamente.', 'Try again.')]);
+}
+
+function alternarPreco() {
+  if (fecharSeAberta()) return;
+  if (ocupado) { pendente = !pendente; return; }
+  return verificar();
+}
+
 async function verificar() {
   vigiar();
   if (ocupado) { pendente = true; return; } // fila: roda de novo com o item sob o mouse
   ocupado = true;
   try {
-    const texto = await copiar();
-    if (!texto) return mostrar([t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre o item e tente de novo', 'Hover the mouse over the item and try again')]);
-    const item = interpretar(texto, await carregarCatalogo());
+    const tela = require('./leituraTela');
+    const rows = process.platform === 'win32' && require('./controle').controllerMode() ? await tela.read() : null;
+    if (!origem) return;
+    let item;
+    if (rows) {
+      item = tela.fromScreen(rows, await carregarCatalogo(), interpretar);
+      if (!origem) return;
+    } else {
+      const texto = await copiar();
+      if (!texto) return mostrar([t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre o item e tente de novo', 'Hover the mouse over the item and try again')]);
+      item = interpretar(texto, await carregarCatalogo());
+    }
     mostrar([item.titulo, t('Consultando...', 'Checking prices...')]);
 
     const ligaAtiva = activeLeague();
@@ -443,7 +485,7 @@ async function verificar() {
 
 if (app) {
   app.whenReady().then(() => {
-    globalShortcut.register('Alt+E', verificar);
+    require('./controle').register('Alt+E', alternarPreco);
   });
 }
 
@@ -465,11 +507,25 @@ let capturandoItem = false;
 function registrarCapturaEquipamento(getWindow, ipcMain) {
   if (!app) return;
   const capturarEEnviar = (canal, semItem, semJanela) => async () => {
-    if (capturandoItem) return;
+    if (fecharSeAberta()) return;
+    if (capturandoItem) { origem = null; clearInterval(vigia); return; }
     capturandoItem = true;
     vigiar();
     try {
+      const reader = require('./leituraTela');
+      const rows = process.platform === 'win32' && require('./controle').controllerMode() ? await reader.read() : null;
+      if (!origem) return;
+      if (rows && canal !== 'weapon:dps-item') {
+        mostrar(['Captura de equipamento','Feche o baú para salvar a peça pelo inventário.']);
+        return;
+      }
+      if (rows) {
+        const card = await reader.dpsNaTela(rows);
+        if (origem) mostrar(card);
+        return;
+      }
       const texto = await copiar();
+      if (!origem) return;
       if (!texto) {
         mostrar(semItem);
         return;
@@ -487,12 +543,12 @@ function registrarCapturaEquipamento(getWindow, ipcMain) {
     }
   };
   app.whenReady().then(() => {
-    globalShortcut.register('F8', capturarEEnviar(
+    require('./controle').register('F8', capturarEEnviar(
       'gear:capture-item',
       [t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre a peça equipada e aperte F8 de novo', 'Hover the mouse over the equipped piece and press F8 again')],
       [t('Item lido', 'Item read'), t('Abra a aba Meu equipamento para conferir', 'Open the My Gear tab to check')],
     ));
-    globalShortcut.register('Alt+Q', capturarEEnviar(
+    require('./controle').register('Alt+Q', capturarEEnviar(
       'weapon:dps-item',
       [t('Nenhum item copiado', 'No item copied'), t('Deixe o mouse sobre a arma e aperte Alt+Q de novo', 'Hover the mouse over the weapon and press Alt+Q again')],
       [t('Item lido', 'Item read'), t('Abra o Central do Exilado para ver o DPS', 'Open Central do Exilado to see the DPS')],
@@ -517,4 +573,4 @@ function registrarCapturaEquipamento(getWindow, ipcMain) {
   }
 }
 
-module.exports = { CURRENT_LEAGUE, tradeLeagueFor, isSsfLeague, registrarCapturaEquipamento, parseRateLimit, esperaRateLimit, ESPACAMENTO_MS, t, idiomaAtual };
+module.exports = { interpretar, fecharSeAberta, resumoBau,  CURRENT_LEAGUE, tradeLeagueFor, isSsfLeague, registrarCapturaEquipamento, parseRateLimit, esperaRateLimit, ESPACAMENTO_MS, t, idiomaAtual };
